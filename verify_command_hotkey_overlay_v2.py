@@ -6,17 +6,24 @@
 None，其中的 QLabel 仍掛在卡片上、脫離 layout 後留在原位繼續顯示 —— 畫面上就會
 看到舊按鍵沒被清掉、與新按鍵並存（且每次刷新持續累積）。
 
+另涵蓋「顯示快捷鍵小窗」勾選狀態的持久化：勾選後關掉整個程式再開，小窗要自己
+開回來（settings.command_hotkey_overlay_enabled），不能每次啟動都被打回未勾選。
+
 執行：python verify_command_hotkey_overlay_v2.py
 """
 
+import json
 import os
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from PySide6.QtWidgets import QApplication, QLabel
 
+from src.infrastructure.config_manager import ConfigManager
 from src.ui_v2.pages.command_hotkey_overlay_v2 import CommandHotkeyOverlayV2
+from src.ui_v2.pages.command_page_v2 import CommandPageV2
 
 _failures: list[str] = []
 
@@ -36,6 +43,63 @@ def visible_texts(app, overlay):
         lb.text() for lb in overlay._card.findChildren(QLabel)
         if lb.text() and lb.text() != "指令快捷鍵"
     )
+
+
+def check_overlay_persistence(app):
+    """勾選狀態要跨「重開程式」保留（每次重建 ConfigManager ＝ 重新讀檔）"""
+    tmp_dir = tempfile.mkdtemp(prefix="cmd_overlay_")
+    path = os.path.join(tmp_dir, "config.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"skills": [], "items": [], "settings": {},
+                   "monsters": [], "overlays": []}, f, ensure_ascii=False)
+
+    def relaunch():
+        cm = ConfigManager(path, user_dir=tmp_dir)
+        stub = type("App", (), {"config_manager": cm, "toast": None})()
+        page = CommandPageV2(None, stub)
+        app.processEvents()
+        return page, cm
+
+    print("[5] 首次啟動預設不顯示小窗")
+    page, cm = relaunch()
+    check("勾選框未勾", page._overlay_cb.isChecked(), False)
+    check("小窗未開", page._hotkey_overlay is not None, False)
+
+    print("[6] 勾選 → 寫進設定並開窗")
+    page._overlay_cb.setChecked(True)
+    app.processEvents()
+    check("設定已寫入", cm.get_command_hotkey_overlay_enabled(), True)
+    check("小窗已開", page._hotkey_overlay is not None, True)
+
+    print("[7] 關掉整個程式再開 → 小窗自動回來")
+    QApplication.closeAllWindows()       # 關程式走的是 C++ close，不觸發勾選框同步
+    app.processEvents()
+    page.deleteLater()
+    app.processEvents()
+    page, cm = relaunch()
+    check("設定仍為開", cm.get_command_hotkey_overlay_enabled(), True)
+    check("勾選框已還原", page._overlay_cb.isChecked(), True)
+    check("小窗自動開回", page._hotkey_overlay is not None, True)
+
+    print("[8] 取消勾選 → 重開也維持關閉")
+    page._overlay_cb.setChecked(False)
+    app.processEvents()
+    check("設定已寫回關", cm.get_command_hotkey_overlay_enabled(), False)
+    page.deleteLater()
+    app.processEvents()
+    page, cm = relaunch()
+    check("重開仍未勾", page._overlay_cb.isChecked(), False)
+    check("小窗未開", page._hotkey_overlay is not None, False)
+
+    print("[9] 小窗自己的 X 關閉 → 同步寫回關")
+    page._overlay_cb.setChecked(True)
+    app.processEvents()
+    page._on_overlay_closed()            # 小窗 close() 會回呼的那條路徑
+    check("勾選框已取消", page._overlay_cb.isChecked(), False)
+    check("設定已寫回關", cm.get_command_hotkey_overlay_enabled(), False)
+
+    page.deleteLater()
+    app.processEvents()
 
 
 def main():
@@ -68,6 +132,8 @@ def main():
 
     overlay.close()
     app.processEvents()
+
+    check_overlay_persistence(app)
 
     if _failures:
         print(f"\nFAILED: {len(_failures)} check(s)")

@@ -6,6 +6,7 @@
 - target<=level、Lv200 封頂、pct 邊界
 - time_hours / 零速率 → None / format_duration（時分秒 HH:MM:SS）
 - hourly_rate（由 10 / 30 / 60 分鐘區間經驗推每小時速率）
+- weeks_needed / days_needed / format_weeks / format_days（每週練等時數 → 需要幾週幾天）
 - domain 層不得載入 PySide6
 
 直接執行：python verify_exp_service.py
@@ -79,6 +80,27 @@ def test_rate_and_time():
     check(format_duration(None) == "—", "format_duration(None)=—")
 
 
+def test_weeks_and_days():
+    from src.domain.exp_service import (
+        weeks_needed, days_needed, format_weeks, format_days,
+    )
+    # 每週 10 小時、還需 30 小時 → 3 週 / 21 天
+    check(weeks_needed(30, 10) == 3.0, "weeks_needed(30,10)=3.0")
+    check(days_needed(30, 10) == 21.0, "days_needed(30,10)=21.0")
+    check(weeks_needed(5, 10) == 0.5, "不滿一週也照比例（0.5 週）")
+    # 已達標 → 0 週（不是無法估算）
+    check(weeks_needed(0, 10) == 0.0, "還需 0 小時 → 0 週")
+    # 無法估算的兩種來源
+    check(weeks_needed(None, 10) is None, "時數 None（沒填練功效率）→ None")
+    check(weeks_needed(30, 0) is None, "每週時數 0 → None")
+    check(days_needed(30, 0) is None, "每週時數 0 → 天數也 None")
+    # 格式化
+    check(format_weeks(3.0) == "3.0 週", "format_weeks(3.0)=3.0 週")
+    check(format_days(21.0) == "21.0 天", "format_days(21.0)=21.0 天")
+    check(format_weeks(None) == "—" and format_days(None) == "—",
+          "None → —（週 / 天）")
+
+
 def test_no_qt():
     import src.domain.exp_service  # noqa: F401
     import src.domain.exp_table    # noqa: F401
@@ -93,6 +115,8 @@ def main():
     test_exp_remaining()
     print("=== rate / time ===")
     test_rate_and_time()
+    print("=== weeks / days ===")
+    test_weeks_and_days()
     print("=== no-Qt ===")
     test_no_qt()
     print("\nALL PASS — exp_service / exp_table")

@@ -6,6 +6,10 @@
 - 由區間經驗推每小時速率（hourly_rate）
 - 預估時間（time_hours / format_duration，時分秒）
 
+再給定「每週能練幾小時」，把純練功時數換算成實際要等多久（weeks_needed /
+days_needed / format_weeks / format_days）—— 時分秒回答「要練多久」，週天回答
+「照這個練法，大概什麼時候會到」。
+
 經驗表見 src/domain/exp_table.py。純 Python 邏輯，無 Qt 依賴，可被 verify 腳本涵蓋。
 """
 
@@ -97,3 +101,52 @@ def format_duration(hours: float | None) -> str:
     h, rem = divmod(total_seconds, 3600)
     m, s = divmod(rem, 60)
     return f"{h:02d}:{m:02d}:{s:02d}"
+
+
+def weeks_needed(hours, hours_per_week) -> float | None:
+    """以「每週能練幾小時」把所需練功時數換算成需要幾週
+
+    Args:
+        hours:          所需練功時數（time_hours 的結果，可為 None）
+        hours_per_week: 每週能投入的練功時數
+
+    Returns:
+        需要的週數；hours 為 None（無法估算）或 hours_per_week <= 0 時回 None
+    """
+    if hours is None:
+        return None
+    try:
+        total = float(hours)
+        per_week = float(hours_per_week)
+    except (TypeError, ValueError):
+        return None
+    if total < 0 or per_week <= 0:
+        return None
+    return total / per_week
+
+
+def days_needed(hours, hours_per_week) -> float | None:
+    """需要幾天 ＝ 週數 × 7
+
+    算的是實際會經過的日曆天數（不是「要練幾天」）—— 每週只練固定時數，
+    中間沒練的日子也照樣在過。
+    """
+    weeks = weeks_needed(hours, hours_per_week)
+    return None if weeks is None else weeks * 7.0
+
+
+def _format_span(value: float | None, unit: str) -> str:
+    """把時間長度格式化為「N.N <unit>」；None 回 "—"（未填每週時數 / 無法估算）"""
+    if value is None:
+        return "—"
+    return f"{max(0.0, float(value)):.1f} {unit}"
+
+
+def format_weeks(weeks: float | None) -> str:
+    """週數格式化為「N.N 週」"""
+    return _format_span(weeks, "週")
+
+
+def format_days(days: float | None) -> str:
+    """天數格式化為「N.N 天」"""
+    return _format_span(days, "天")

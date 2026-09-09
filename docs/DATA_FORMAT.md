@@ -62,6 +62,8 @@ sound_overrides, alert_sound_overrides
   - `command_name_hotkeys`：指令頁快捷鍵（名稱層級，needs_name 指令下特定名稱專屬），結構為 `{ <指令key>: { <名稱>: "KEY" } }`。
   - 兩者共用同一份按鍵去重池（設定其中一筆會清掉另一層裡值相同的按鍵），確保同一實體按鍵在「指令」命名空間裡只對應唯一觸發目標；改名會遷移該名稱的專屬快捷鍵、刪除名稱會連帶清除其快捷鍵，避免孤兒綁定。與技能／怪物是各自獨立的命名空間（僅指令彼此之間去重，不互相清除）；`HotkeyManager` 實際觸發時三個命名空間不互斥，同一按鍵若同時綁在技能／怪物／指令上，全部會一起觸發。按下快捷鍵＝觸發一次「複製」：指令層級複製最近使用的名稱，名稱層級固定複製綁定當下的那個名稱，皆等同點擊該指令卡的複製鈕 / 名稱 chip。讀寫走 `ConfigManager.get_command_hotkey` / `get_command_name_hotkey` / `get_command_hotkey_target` / `set_command_hotkey` / `set_command_name_hotkey`。
   - `command_hotkeys_enabled`：指令快捷鍵觸發總開關（bool，預設 `true`）。關閉後 `HotkeyManager` 比對按鍵時整個跳過指令命名空間，任何指令快捷鍵按下都不會觸發複製；不影響設定／清除快捷鍵本身。讀寫走 `ConfigManager.get_command_hotkeys_enabled` / `set_command_hotkeys_enabled`。
+  - `command_hotkey_overlay_enabled`：指令頁「顯示快捷鍵小窗」勾選狀態（bool，預設 `false`）。啟動時由 `CommandPageV2` 還原 —— 勾選中就把 `CommandHotkeyOverlayV2` 自動開回來；小窗自己的 X 關閉也會寫回 `false`。小窗位置不持久化（每次從預設座標出現）。讀寫走 `ConfigManager.get_command_hotkey_overlay_enabled` / `set_command_hotkey_overlay_enabled`。
+  - `messages`：複製訊息頁存的整段訊息（`list[str]`，新的在前）。內容整段由使用者輸入，重複內容不重覆存、上限 100 則（達上限時拒絕新增而非擠掉最舊的）。讀寫走 `ConfigManager.get_messages` / `add_message` / `update_message` / `remove_message`。
 - `monsters` / `overlays`：各自的狀態完整存於此，不拆到 profiles
 
 ## config_user.json（user 可變區實際儲存位置）

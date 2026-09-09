@@ -71,6 +71,8 @@ class ConfigManager:
         "hotkey_app_target_exe":     "",               # 目標程式 exe（小寫 basename）
         "hotkey_app_target_label":   "",               # 目標視窗顯示標題
         "command_hotkeys_enabled":  True,              # 指令頁快捷鍵觸發總開關
+        "command_hotkey_overlay_enabled": False,       # 指令頁「顯示快捷鍵小窗」勾選狀態
+        "messages":             [],                    # 複製訊息頁：使用者存的訊息（新的在前）
         "current_profile":      "預設配置",
     }
 
@@ -383,6 +385,84 @@ class ConfigManager:
     def set_command_hotkeys_enabled(self, enabled: bool) -> None:
         self.set_settings('command_hotkeys_enabled', bool(enabled))
         self.save()
+
+    def get_command_hotkey_overlay_enabled(self) -> bool:
+        """指令頁「顯示快捷鍵小窗」的勾選狀態；預設不顯示
+
+        小窗是切回遊戲時的常駐對照窗，開著它的人下次啟動也還是要它 —— 不記住
+        就變成每開一次程式都得重勾一次。
+        """
+        return bool(self.get_settings('command_hotkey_overlay_enabled', False))
+
+    def set_command_hotkey_overlay_enabled(self, enabled: bool) -> None:
+        self.set_settings('command_hotkey_overlay_enabled', bool(enabled))
+        self.save()
+
+    # ── 複製訊息頁（settings.messages）────────────────────────
+
+    MESSAGES_LIMIT = 100      # 上限；滿了拒絕新增（不靜默丟掉舊的）
+
+    def get_messages(self) -> list[str]:
+        """取得已存的訊息清單（新的在前）；非字串 / 空字串一律過濾"""
+        items = self.get_settings('messages')
+        if not isinstance(items, list):
+            return []
+        return [m for m in items if isinstance(m, str) and m.strip()]
+
+    def _set_messages(self, messages: list[str]) -> list[str]:
+        self.set_settings('messages', messages)
+        self.save()
+        return messages
+
+    def add_message(self, text: str) -> str:
+        """新增一則訊息到最前面
+
+        重複的訊息不重覆存（存兩份一樣的話沒有意義，只會讓清單變難找）；
+        達到 MESSAGES_LIMIT 時拒絕新增而不是擠掉最舊的 —— 使用者自己寫的內容
+        不該被靜默丟棄，由呼叫端提示。
+
+        回傳原因字串而非 bool：拒絕的兩種情形要給的提示完全不同，只回 bool
+        會逼呼叫端再讀一次清單才能分辨。
+
+        Returns:
+            "ok" 已存入 / "blank" 空白內容 / "duplicate" 已有相同內容 /
+            "full" 已達 MESSAGES_LIMIT
+        """
+        text = (text or "").strip()
+        if not text:
+            return "blank"
+        messages = self.get_messages()
+        if text in messages:
+            return "duplicate"
+        if len(messages) >= self.MESSAGES_LIMIT:
+            return "full"
+        self._set_messages([text] + messages)
+        return "ok"
+
+    def remove_message(self, text: str) -> list[str]:
+        """刪除一則訊息（比對完整內容）
+
+        Returns:
+            更新後清單
+        """
+        messages = [m for m in self.get_messages() if m != text]
+        return self._set_messages(messages)
+
+    def update_message(self, old: str, new: str) -> bool:
+        """就地改寫一則訊息，保持原本在清單中的位置
+
+        Returns:
+            True 表示有改動；False = 找不到原訊息 / 新內容空白 / 撞到其他訊息
+        """
+        new = (new or "").strip()
+        if not new:
+            return False
+        messages = self.get_messages()
+        if old not in messages or new == old or new in messages:
+            return False        # 找不到原訊息 / 沒有改動 / 會和另一則重複
+        messages[messages.index(old)] = new
+        self._set_messages(messages)
+        return True
 
     def get_command_hotkeys(self) -> dict[str, str]:
         """取得指令層級快捷鍵 map（{cmd_key: KEY}）；過濾非法型別"""

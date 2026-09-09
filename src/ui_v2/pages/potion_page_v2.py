@@ -43,7 +43,7 @@ from src.domain.potion_service import PotionService
 from src.domain import training_maps
 from src.infrastructure.helpers import resource_path
 from src.ui_v2.theme_v2 import V2Theme as T
-from src.ui_v2.components import IconBadge
+from src.ui_v2.components import IconBadge, icon_button
 from src.ui_v2.lucide import lucide_icon
 from src.ui_v2.dialogs import PotionSaveDialogV2, PotionLoadDialogV2
 
@@ -130,22 +130,9 @@ def _input(text: str, w: int = 80, align_right: bool = True,
 
 def _icon_btn(icon: str, tooltip: str, color: str = None,
               size: int = 30, hover_red: bool = False) -> QPushButton:
-    color = color or T.TEXT_DIM
-    btn = QPushButton()
-    btn.setIcon(lucide_icon(icon, color, 18, stroke=1.8))
-    btn.setIconSize(QSize(18, 18))
-    btn.setFixedSize(size, size)
-    btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    btn.setToolTip(tooltip)
-    hover_bg = T.RED if hover_red else T.BG_HOVER
-    btn.setStyleSheet(
-        f"QPushButton {{ background: transparent;"
-        f" border: 1px solid {T.BORDER};"
-        f" border-radius: {T.R_SM}px; padding: 0; }}"
-        f"QPushButton:hover {{ background: {hover_bg};"
-        f" border-color: {hover_bg}; }}"
-    )
-    return btn
+    """本頁的帶框圖示鈕（樣式實作在 components.icon_button）"""
+    return icon_button(icon, tooltip, size=size, icon_size=18, color=color,
+                       bordered=True, hover_red=hover_red)
 
 
 def _text_btn(text: str, icon: str = None,

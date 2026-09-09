@@ -43,7 +43,8 @@
 複製，但設定／清除快捷鍵本身不受影響，重新勾選立刻生效。
 
 頁首「顯示快捷鍵小窗」勾選框可開關 `CommandHotkeyOverlayV2`：透明浮動小窗列出目前所有
-「按鍵 → 指令」對照，供切回遊戲時參考；小窗自己的 X 關閉會回呼同步取消勾選。
+「按鍵 → 指令」對照，供切回遊戲時參考；小窗自己的 X 關閉會回呼同步取消勾選。勾選狀態
+存在 settings.command_hotkey_overlay_enabled，啟動時還原（勾選中則自動把小窗開回來）。
 
 提示列右側「重置名稱」／「全部重置按鍵」為危險操作，點擊一律先跳 QMessageBox 確認，
 按「是」才真的執行：
@@ -67,11 +68,13 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QFrame, QLabel,
     QScrollArea, QApplication, QLineEdit, QPushButton, QCheckBox, QMessageBox,
 )
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import Qt, QSize, QTimer
 
 from src.ui_v2.theme_v2 import V2Theme as T
 from src.ui_v2.lucide import lucide_icon
-from src.ui_v2.components import make_primary_button, IconBadge, StatusChip
+from src.ui_v2.components import (
+    make_primary_button, IconBadge, StatusChip, icon_button,
+)
 from src.ui_v2.flow_layout import FlowLayout
 from src.ui_v2.pages.skill_card_v2 import InputChip
 from src.ui_v2.pages.command_hotkey_overlay_v2 import (
@@ -251,17 +254,9 @@ class _NameChip(QFrame):
         self.refresh_hotkey()
 
     def _mini_btn(self, icon: str, tip: str, color: str, slot, hover_red: bool = False):
-        b = QPushButton()
-        b.setIcon(lucide_icon(icon, color, 12, stroke=1.8))
-        b.setIconSize(QSize(12, 12))
-        b.setFixedSize(18, 18)
-        b.setCursor(Qt.CursorShape.PointingHandCursor)
-        b.setToolTip(tip)
-        hover_bg = T.RED if hover_red else T.BG_HOVER
-        b.setStyleSheet(
-            f"QPushButton {{ background: transparent; border: none;"
-            f" border-radius: {T.R_SM}px; padding: 0; }}"
-            f"QPushButton:hover {{ background: {hover_bg}; }}")
+        """chip 上的無框迷你圖示鈕（樣式實作在 components.icon_button）"""
+        b = icon_button(icon, tip, size=18, icon_size=12, color=color,
+                        hover_red=hover_red)
         b.clicked.connect(slot)
         return b
 
@@ -447,6 +442,9 @@ class CommandPageV2(QWidget):
         if app is not None:
             # 自我註冊：HotkeyManager 捕捉指令快捷鍵完成後走 app.command_page 查表 / 觸發
             app.command_page = self
+        if self._overlay_cb.isChecked():
+            # 啟動時還原小窗：頁面是在主視窗 show 之前建的，延到事件迴圈起來再開
+            QTimer.singleShot(0, self, self._open_hotkey_overlay)
 
     # ── UI ──
     def _build(self):
@@ -478,6 +476,11 @@ class CommandPageV2(QWidget):
             f"QCheckBox {{ color: {T.TEXT}; background: transparent;"
             f" font-size: 12px; spacing: 4px; }}"
         )
+        # 還原上次的勾選狀態：先設外觀、再接訊號 —— 這時還沒人在聽 toggled，
+        # 不會誤觸開窗（小窗本體留到 __init__ 收尾後再開，避免主視窗還沒 show
+        # 就先冒出一個置頂小窗）。同 _enabled_cb 的寫法。
+        self._overlay_cb.setChecked(
+            cm.get_command_hotkey_overlay_enabled() if cm is not None else False)
         self._overlay_cb.toggled.connect(self._on_toggle_hotkey_overlay)
         title_row.addWidget(self._overlay_cb)
         root.addLayout(title_row)
@@ -776,6 +779,25 @@ class CommandPageV2(QWidget):
             self._open_hotkey_overlay()
         else:
             self._close_hotkey_overlay()
+        self._save_overlay_enabled(checked)
+
+    def _save_overlay_enabled(self, enabled: bool):
+        """記住「顯示快捷鍵小窗」的勾選狀態，下次啟動照舊還原
+
+        值沒變就不寫 —— 取消勾選時 _close_hotkey_overlay 會經由小窗的 on_close
+        回呼先存一次 False，回到 _on_toggle_hotkey_overlay 又會再存一次；
+        set_command_hotkey_overlay_enabled 內含 save()（整份 user 設定原子寫檔），
+        不擋掉就是每次取消勾選都多寫一次磁碟。
+        """
+        cm = self._cm()
+        if cm is None:
+            return
+        try:
+            if cm.get_command_hotkey_overlay_enabled() == enabled:
+                return
+            cm.set_command_hotkey_overlay_enabled(enabled)
+        except Exception:
+            logger.exception("儲存快捷鍵小窗開關失敗：%s", enabled)
 
     def _open_hotkey_overlay(self):
         if self._hotkey_overlay is not None:
@@ -792,11 +814,12 @@ class CommandPageV2(QWidget):
         overlay.close()
 
     def _on_overlay_closed(self):
-        """小窗自己被關閉（點小窗的 X）：清引用並讓勾選框跟著取消勾選"""
+        """小窗自己被關閉（點小窗的 X）：清引用、取消勾選並記住這個關閉狀態"""
         self._hotkey_overlay = None
         self._overlay_cb.blockSignals(True)
         self._overlay_cb.setChecked(False)
         self._overlay_cb.blockSignals(False)
+        self._save_overlay_enabled(False)
 
     def _refresh_hotkey_overlay(self):
         if self._hotkey_overlay is not None:

@@ -3,14 +3,18 @@ V2 可重用元件 — 全部依 docs/DESIGN_V2.md
 不准在頁面層直接寫 QSS 樣板；用本模組或 theme_v2 的 token
 """
 
+import logging
+
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QVBoxLayout, QLabel, QPushButton, QWidget, QComboBox,
 )
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QPainter, QColor, QPen, QPainterPath, QPolygon
 from PySide6.QtCore import QPoint
 from src.ui_v2.theme_v2 import V2Theme as T
-from src.ui_v2.lucide import lucide_pixmap
+from src.ui_v2.lucide import lucide_pixmap, lucide_icon
+
+logger = logging.getLogger(__name__)
 
 
 # ════════════════════════════════════════════════════════════
@@ -42,6 +46,88 @@ def make_primary_button(text: str, *, padding: str = "0 14px",
                              weight=weight, radius=radius)
     )
     return btn
+
+
+# ════════════════════════════════════════════════════════════
+# icon_button — 只有 lucide 圖示的方形小按鈕
+# ════════════════════════════════════════════════════════════
+
+def icon_button(icon: str, tooltip: str, *, size: int = 24,
+                icon_size: int = None, color: str = None,
+                bordered: bool = False, hover_red: bool = False,
+                stroke: float = 1.8) -> QPushButton:
+    """建立「只有圖示」的方形按鈕（卡片右上角的複製／編輯／刪除那種）。
+
+    各頁原本各自刻一份幾乎相同的 QSS 樣板，收斂於此。
+
+    Args:
+        icon:      lucide icon 名稱
+        tooltip:   滑鼠提示
+        size:      按鈕邊長（正方形）
+        icon_size: 圖示邊長，預設為 size 的 3/5
+        color:     圖示顏色，預設 TEXT_DIM
+        bordered:  是否畫外框（False = 純透明無框）
+        hover_red: hover 底色用紅色（刪除類的破壞性操作）
+        stroke:    lucide 線寬
+
+    Returns:
+        已套樣式與手型游標的 QPushButton（呼叫端自行 connect）
+    """
+    icon_size = icon_size or size * 3 // 5
+    btn = QPushButton()
+    btn.setIcon(lucide_icon(icon, color or T.TEXT_DIM, icon_size, stroke=stroke))
+    btn.setIconSize(QSize(icon_size, icon_size))
+    btn.setFixedSize(size, size)
+    btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    btn.setToolTip(tooltip)
+    hover_bg = T.RED if hover_red else T.BG_HOVER
+    border = f"1px solid {T.BORDER}" if bordered else "none"
+    hover_border = f" border-color: {hover_bg};" if bordered else ""
+    btn.setStyleSheet(
+        f"QPushButton {{ background: transparent; border: {border};"
+        f" border-radius: {T.R_SM}px; padding: 0; }}"
+        f"QPushButton:hover {{ background: {hover_bg};{hover_border} }}"
+    )
+    return btn
+
+
+# ════════════════════════════════════════════════════════════
+# clear_layout_widgets — 清空 QLayout 內的 widget
+# ════════════════════════════════════════════════════════════
+
+def clear_layout_widgets(layout):
+    """清空 QLayout 內所有 widget（detach + deleteLater）
+
+    先 setParent(None) 再 deleteLater：deleteLater 是非同步的，只呼叫它的話
+    widget 會脫離 layout 卻留在原位繼續顯示，和重建出來的新內容疊在一起。
+    """
+    while layout.count():
+        item = layout.takeAt(0)
+        w = item.widget()
+        if w is not None:
+            w.setParent(None)
+            w.deleteLater()
+
+
+# ════════════════════════════════════════════════════════════
+# show_toast — 對 app.toast 的容錯包裝
+# ════════════════════════════════════════════════════════════
+
+def show_toast(app, message: str, kind: str = "info"):
+    """顯示 toast；app 未提供 toast（純預覽 / 測試）時靜默略過
+
+    Args:
+        app:     app context（可為 None）
+        message: 顯示文字
+        kind:    info / success / warning / error
+    """
+    toast = getattr(app, "toast", None)
+    if toast is None:
+        return
+    try:
+        toast.show(message, kind)
+    except Exception:
+        logger.exception("顯示 toast 失敗")
 
 
 # ════════════════════════════════════════════════════════════

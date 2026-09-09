@@ -435,3 +435,131 @@ def test_default_user_dir_stays_beside_config(tmp_path):
     cm = _cm(_write_config(tmp_path))
     assert os.path.abspath(cm.user_dir) == os.path.abspath(str(tmp_path))
     assert (tmp_path / "config_user.json").exists()
+
+
+# ── 指令頁「顯示快捷鍵小窗」勾選狀態 ────────────────────────
+
+def test_command_hotkey_overlay_default_off(cm):
+    """未設定過 → 預設不顯示小窗"""
+    assert cm.get_command_hotkey_overlay_enabled() is False
+
+
+def test_command_hotkey_overlay_roundtrip(cm, tmp_path):
+    """勾選狀態寫入後可重新讀回（重開程式不會被打回未勾選）"""
+    cm.set_command_hotkey_overlay_enabled(True)
+    assert cm.get_command_hotkey_overlay_enabled() is True
+
+    reloaded = _cm(str(tmp_path / "config.json"))
+    assert reloaded.get_command_hotkey_overlay_enabled() is True
+
+
+def test_command_hotkey_overlay_persists_to_user_file(cm, tmp_path):
+    """狀態落在 config_user.json 的 settings（不是靜態 config.json）"""
+    cm.set_command_hotkey_overlay_enabled(True)
+    user = json.loads((tmp_path / "config_user.json").read_text(encoding="utf-8"))
+    assert user["settings"]["command_hotkey_overlay_enabled"] is True
+
+    static = json.loads((tmp_path / "config.json").read_text(encoding="utf-8"))
+    assert "command_hotkey_overlay_enabled" not in static.get("settings", {})
+
+
+def test_command_hotkey_overlay_coerces_non_bool(cm):
+    """設定檔被手動改成非 bool 也要回 bool"""
+    cm.set_settings("command_hotkey_overlay_enabled", "yes")
+    assert cm.get_command_hotkey_overlay_enabled() is True
+    cm.set_settings("command_hotkey_overlay_enabled", 0)
+    assert cm.get_command_hotkey_overlay_enabled() is False
+
+
+# ── 複製訊息頁（settings.messages）────────────────────────
+
+def test_messages_empty_by_default(cm):
+    assert cm.get_messages() == []
+
+
+def test_add_message_strips_and_prepends(cm):
+    """新增後放最前面（新的在前），前後空白去掉"""
+    assert cm.add_message("  第一則  ") == "ok"
+    assert cm.add_message("第二則") == "ok"
+    assert cm.get_messages() == ["第二則", "第一則"]
+
+
+def test_add_message_rejects_blank(cm):
+    assert cm.add_message("") == "blank"
+    assert cm.add_message("   \n  ") == "blank"
+    assert cm.get_messages() == []
+
+
+def test_add_message_rejects_duplicate(cm):
+    """拒絕原因要能分辨 —— 呼叫端據此決定提示什麼，不必再讀一次清單"""
+    cm.add_message("一樣的話")
+    assert cm.add_message("一樣的話") == "duplicate"
+    assert cm.add_message("  一樣的話  ") == "duplicate"   # 去空白後仍是重複
+    assert cm.get_messages() == ["一樣的話"]
+
+
+def test_add_message_rejects_when_full(cm):
+    """達上限拒絕新增，而不是靜默擠掉最舊的（使用者自己寫的內容不該消失）"""
+    for i in range(cm.MESSAGES_LIMIT):
+        assert cm.add_message(f"訊息{i}") == "ok"
+    assert cm.add_message("滿了之後這則") == "full"
+    assert len(cm.get_messages()) == cm.MESSAGES_LIMIT
+    assert "訊息0" in cm.get_messages()
+
+
+def test_remove_message(cm):
+    cm.add_message("A")
+    cm.add_message("B")
+    assert cm.remove_message("A") == ["B"]
+    assert cm.get_messages() == ["B"]
+
+
+def test_remove_missing_message_is_noop(cm):
+    cm.add_message("A")
+    assert cm.remove_message("不存在") == ["A"]
+
+
+def test_update_message_keeps_position(cm):
+    cm.add_message("舊1")
+    cm.add_message("舊2")          # ["舊2", "舊1"]
+    assert cm.update_message("舊1", "新1") is True
+    assert cm.get_messages() == ["舊2", "新1"]
+
+
+@pytest.mark.parametrize("old,new", [
+    ("不存在", "新內容"),          # 找不到原訊息
+    ("原內容", "   "),             # 新內容空白
+    ("原內容", "原內容"),          # 沒有改動
+])
+def test_update_message_rejected(cm, old, new):
+    cm.add_message("原內容")
+    assert cm.update_message(old, new) is False
+    assert cm.get_messages() == ["原內容"]
+
+
+def test_update_message_rejects_collision(cm):
+    """改成和另一則一樣 → 拒絕（否則清單會出現兩則相同內容）"""
+    cm.add_message("A")
+    cm.add_message("B")
+    assert cm.update_message("A", "B") is False
+    assert cm.get_messages() == ["B", "A"]
+
+
+def test_messages_filter_bad_entries(cm):
+    """設定檔被手動改壞（非字串 / 空字串）也不能讓清單爆掉"""
+    cm.set_settings("messages", ["好的", 123, None, "", "   ", "另一則"])
+    assert cm.get_messages() == ["好的", "另一則"]
+
+
+def test_messages_non_list_falls_back_to_empty(cm):
+    cm.set_settings("messages", "not a list")
+    assert cm.get_messages() == []
+
+
+def test_messages_persist_to_user_file(cm, tmp_path):
+    cm.add_message("存起來的話")
+    user = json.loads((tmp_path / "config_user.json").read_text(encoding="utf-8"))
+    assert user["settings"]["messages"] == ["存起來的話"]
+
+    reloaded = _cm(str(tmp_path / "config.json"))
+    assert reloaded.get_messages() == ["存起來的話"]
