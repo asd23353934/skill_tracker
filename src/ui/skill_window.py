@@ -8,7 +8,7 @@ import time
 import math
 
 from PySide6.QtWidgets import QWidget, QToolTip
-from PySide6.QtCore import Qt, QTimer, QRect, QRectF
+from PySide6.QtCore import Qt, QEvent, QTimer, QRect, QRectF
 from PySide6.QtGui import (
     QPainter, QPen, QColor, QFont, QFontMetrics, QPixmap, QImage, QBrush,
 )
@@ -18,6 +18,13 @@ from src.ui.theme import AppTheme
 from src.ui.window_geometry import clamp_to_screen
 from src.ui_v2.theme_v2 import V2Theme
 from src.ui_v2.lucide import lucide_pixmap
+
+# 會讓 widget 邏輯尺寸失準的事件（跨螢幕 / DPI 切換）。小窗開了 mouse tracking，
+# event() 是所有 Qt 事件的必經之路，比對集合提到模組層只算一次。
+_SIZE_SENSITIVE_EVENTS = frozenset({
+    QEvent.Type.DevicePixelRatioChange,
+    QEvent.Type.ScreenChangeInternal,
+})
 
 
 class SkillWindow(QWidget):
@@ -52,6 +59,11 @@ class SkillWindow(QWidget):
     # 邊框寬度（嚴禁調整 — 影響整體尺寸計算）
     BORDER_W       = 2
     INNER_BORDER_W = 1
+
+    # 尺寸自癒的安全預設 —— QWidget 建構期就可能有事件進 event()，
+    # 那時 _calc_dimensions 還沒跑（0 = 尚未算出，_enforce_canvas_size 直接跳過）
+    _canvas_width = 0
+    _total_height = 0
 
     def __init__(
         self, skill, player, position, skill_image, on_close,
@@ -189,7 +201,9 @@ class SkillWindow(QWidget):
 
         # 套用透明度並顯示（播放 0 → window_alpha 淡入動畫）
         self.setWindowOpacity(0.0)
-        self.resize(self._canvas_width, self._total_height)
+        # 固定尺寸（不是單純 resize）—— 小窗尺寸只由 _calc_dimensions 決定，
+        # 宣告成固定值後 Qt 與平台層都會把它當成唯一合法大小，少一條被改動的路徑
+        self.setFixedSize(self._canvas_width, self._total_height)
         cx, cy = clamp_to_screen(
             position[0], position[1], self._canvas_width, self._total_height
         )
@@ -262,6 +276,63 @@ class SkillWindow(QWidget):
         close_x  = self._canvas_width - btn_size - btn_pad - bw
         self._close_rect = QRect(close_x, btn_y, btn_size, btn_size)
         self._reset_rect = QRect(close_x - btn_size - btn_gap, btn_y, btn_size, btn_size)
+
+    # --------------------------------------------------
+    # 尺寸自癒（跨不同縮放螢幕拖曳）
+    # --------------------------------------------------
+
+    def _enforce_canvas_size(self):
+        """確保 widget 的邏輯尺寸仍等於 _calc_dimensions 算出的畫布尺寸
+
+        小窗是自己用 move() 搬視窗（不是系統原生拖曳）。拖進 DPI 縮放比例不同的
+        螢幕時 Windows 送 WM_DPICHANGED，而 Qt 對「由 setGeometry 引發的 DPI 變化」
+        不會套用系統建議的新矩形 —— 視窗保留舊的**實體**像素大小，換算回邏輯像素
+        就縮水了。paintEvent 仍以固定的 _canvas_width / _total_height 作畫，超出的
+        部分被 backing store 裁掉（破版），關閉／重置鈕的判定矩形也會掉到可點範圍外。
+
+        用 resize 而非 setFixedSize：固定尺寸已在 __init__ 宣告過，min == max 時
+        再呼叫一次 setFixedSize 會被 Qt 視為沒變動而整個跳過，救不回被平台事件
+        改掉的 crect；resize 則會實際重跑幾何流程（且被固定尺寸夾回同一個值）。
+
+        尺寸相同就直接返回，正常拖曳（每個 mousemove 都會走到）不做任何多餘動作。
+        """
+        if not self._canvas_width or not self._total_height:
+            return          # _calc_dimensions 還沒跑（建構期就可能收到事件）
+        if self._closed:
+            return
+        if self.width() == self._canvas_width and self.height() == self._total_height:
+            return
+        try:
+            self.resize(self._canvas_width, self._total_height)
+            self.update()
+        except RuntimeError:
+            pass            # widget 已銷毀
+
+    def resizeEvent(self, event):  # noqa: N802
+        """尺寸被改掉就立刻改回來
+
+        小窗尺寸只由 _calc_dimensions 決定，程式內沒有第二個合法的改尺寸來源；
+        會走到這裡而且值不對的，只有平台層（DPI 切換、延遲送達的 WM_SIZE）自己
+        改的那一種 —— 也就是破版的成因。改回去後會再進來一次，那次比對相等直接
+        返回，不會遞迴。
+        """
+        super().resizeEvent(event)
+        self._enforce_canvas_size()
+
+    def moveEvent(self, event):  # noqa: N802
+        """視窗移動後確認一次尺寸（拖曳路徑上的自癒點）"""
+        super().moveEvent(event)
+        self._enforce_canvas_size()
+
+    def event(self, e):
+        """攔截 DPR / 螢幕變更，補回被 DPI 切換縮掉的邏輯尺寸
+
+        跨螢幕拖曳時 DevicePixelRatioChange / ScreenChangeInternal 都早於 moveEvent
+        送達，這裡是最早能反應的時機。
+        """
+        if e.type() in _SIZE_SENSITIVE_EVENTS:
+            self._enforce_canvas_size()
+        return super().event(e)
 
     # --------------------------------------------------
     # 圖片載入與遮罩

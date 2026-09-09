@@ -43,7 +43,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt
 
 from src.ui_v2.theme_v2 import V2Theme as T
-from src.ui_v2.components import ArrowComboBox
+from src.ui_v2.components import ArrowComboBox, clear_layout_widgets
 from src.ui_v2.pages.skill_column_v2 import SkillColumnV2
 from src.ui_v2.pages.skill_card_v2 import SkillCardV2
 
@@ -53,16 +53,6 @@ _CATEGORY_DEFS = [
     ("boss",   "BOSS 技能", "skull",         T.RED),
     ("item",   "道具",     "flask-conical", T.GREEN),
 ]
-
-
-def _clear_layout_widgets(layout):
-    """清空 QLayout 內所有 widget（detach + deleteLater）"""
-    while layout.count():
-        item = layout.takeAt(0)
-        w = item.widget()
-        if w is not None:
-            w.setParent(None)
-            w.deleteLater()
 
 
 class SkillPageV2(QWidget):
@@ -344,7 +334,7 @@ class SkillPageV2(QWidget):
         if getattr(self.app, "skill_manager", None) is None:
             return
 
-        _clear_layout_widgets(layout)
+        clear_layout_widgets(layout)
         has_any = False
         for sid, name, hotkey, accent in self._iter_set_hotkeys():
             layout.addWidget(self._make_hotkey_chip(sid, name, hotkey, accent))
@@ -376,7 +366,7 @@ class SkillPageV2(QWidget):
         for sid in list(self._registered_ids):
             SkillCardV2.unregister_from_app(self.app, sid)
         self._registered_ids.clear()
-        _clear_layout_widgets(self._content_layout)
+        clear_layout_widgets(self._content_layout)
         self._columns.clear()
 
     def _populate_layout(self):

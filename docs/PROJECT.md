@@ -64,6 +64,8 @@ src/ui_v2/               # V2 UI（正式 UI）
   sidebar_v2.py          # V2 左側導覽（導覽項讀自 page_registry；齒輪→SettingsDialogV2）
   status_bar_v2.py       # V2 底部狀態列
   components.py          # V2 共用元件（ArrowComboBox / IconBadge / StatusChip 等）
+                         #   另含跨頁共用 helper：icon_button（純圖示方形鈕）/
+                         #   clear_layout_widgets（清空 layout）/ show_toast（toast 容錯包裝）
   toast_v2.py            # V2 Toast 浮層（右下角、fade-out、PlainText 防注入）
   hotkey_hint_v2.py      # 快捷鍵設定提示小窗（技能/怪物/指令共用 HotkeyManager 捕捉時的視覺提示，
                          #   取代 main_v2 原本只印 console 的 _NoopHeader）
@@ -74,7 +76,9 @@ src/ui_v2/               # V2 UI（正式 UI）
     potion_page_v2.py / mapleworld_page_v2.py
     exp_calculator_page_v2.py # 經驗值計算器（升級時間估算；純邏輯走 exp_service）
     command_page_v2.py        # 指令快速複製（資料驅動 _GROUPS；需名稱者以名稱 chips 增刪改；
-                               #   指令/名稱皆可綁快捷鍵，總開關可暫停觸發）
+                               #   指令/名稱皆可綁快捷鍵，總開關可暫停觸發；
+                               #   「顯示快捷鍵小窗」勾選狀態會記住，啟動時還原）
+    message_page_v2.py        # 複製訊息（使用者自存的整段話；卡片列表 + 新增/複製/就地編輯/刪除）
     command_hotkey_overlay_v2.py # 指令快捷鍵小窗（按鍵→指令對照）+ 複製回饋小窗（螢幕級浮動提示）
     mapleworld_widgets_v2.py  # 資源中心卡片 / chip / 縮圖 LRU / 分類 cache
   dialogs/
