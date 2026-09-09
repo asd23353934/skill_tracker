@@ -27,7 +27,16 @@ import os
 import subprocess
 import sys
 
-from zip_release import is_user_data
+try:            # 輸出被導向檔案 / pipe 時 Windows 會退回 cp950，編不出 emoji
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
+# 子行程（PyInstaller / strip / zip）繼承這個設定，否則同樣會在 print 掛掉
+os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+
+from zip_release import is_user_data  # noqa: E402
 
 STRIP_SCRIPT = os.path.join("scripts", "strip_config_for_release.py")
 CONFIG_BACKUP = "config.json.dev_backup"
