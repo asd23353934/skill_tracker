@@ -137,13 +137,18 @@ def test_closed_window_is_left_alone(win):
 
 
 def test_class_defaults_guard_construction_time_events():
-    """__init__ 跑完 _calc_dimensions 前收到事件 → 不會 AttributeError"""
+    """__init__ 跑完 _calc_dimensions 前收到事件 → 不會 AttributeError
+
+    class 層預設讓 _target_size() 回 (0, 0)，DpiSizeGuardMixin 據此跳過 —— 這是
+    建構期（QWidget 建構子就可能送事件進 event()）唯一的防線。
+    """
     assert SkillWindow._canvas_width == 0
     assert SkillWindow._total_height == 0
 
-    class _Bare:
-        _canvas_width = SkillWindow._canvas_width
-        _total_height = SkillWindow._total_height
-        _enforce_canvas_size = SkillWindow._enforce_canvas_size
+    class _Bare(SkillWindow):
+        def __init__(self):          # 不跑 SkillWindow.__init__（模擬建構到一半）
+            pass
 
-    _Bare()._enforce_canvas_size()   # 未拋例外即通過（不會摸到 _closed）
+    bare = _Bare()
+    assert bare._target_size() == (0, 0)
+    bare._enforce_canvas_size()      # 未拋例外即通過（不會摸到 _closed / Qt 物件）
