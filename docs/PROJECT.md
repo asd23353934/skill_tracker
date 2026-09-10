@@ -56,7 +56,9 @@ src/ui/                  # V1/V2 共用控制層（V1 已下架；保留共用�
   skill_window.py        # 單一技能倒數視窗（QWidget frameless）
   overlay_window.py      # 浮動圖片視窗（QWidget frameless, 透明）
   theme.py               # 共用主題常量 AppTheme（浮動視窗 / hotkey manager 等使用）
-  window_geometry.py     # 視窗位置 clamp helper（浮動視窗載入時用，防多螢幕拔除後座標看不見）
+  window_geometry.py     # 浮動視窗跨螢幕幾何：位置 clamp（防多螢幕拔除後座標看不見）
+                         #   + DpiSizeGuardMixin（拖到不同縮放螢幕後補回縮水的邏輯尺寸，
+                         #   技能小窗與浮動圖片共用；子類別實作 _target_size 回報合法尺寸）
 src/ui_v2/               # V2 UI（正式 UI）
   page_registry.py       # 頁面註冊單一來源（key / 標題 / lucide icon / tooltip / factory）；main_v2 與 sidebar_v2 共讀
   theme_v2.py            # V2 主題常量 V2Theme

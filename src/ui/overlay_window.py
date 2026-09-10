@@ -9,10 +9,10 @@ from PySide6.QtCore import Qt, QTimer, QRect, QPoint
 from PySide6.QtGui import QPainter, QPen, QBrush, QColor, QFont, QPixmap, QImage
 from PIL import Image, ImageSequence
 
-from src.ui.window_geometry import clamp_to_screen
+from src.ui.window_geometry import DpiSizeGuardMixin, clamp_to_screen
 
 
-class OverlayWindow(QWidget):
+class OverlayWindow(DpiSizeGuardMixin, QWidget):
     """覆蓋圖片浮動視窗 — 支援 PNG / JPG / GIF（含動畫）
 
     全透明背景，hover 才顯示 X 關閉按鈕。
@@ -23,6 +23,11 @@ class OverlayWindow(QWidget):
     _HANDLE_SIZE  = 20  # 右下角滑鼠縮放區塊大小（px）
     # GIF 幀數上限；防惡意 GIF（frame × area × 4B 可達 GB 級記憶體）
     _MAX_GIF_FRAMES = 200
+
+    # 尺寸自癒的安全預設 —— QWidget 建構期就可能有事件進 event()，
+    # 那時 _load_image 還沒算出顯示尺寸（0 = 尚未算出，_enforce_canvas_size 直接跳過）
+    img_w = 0
+    img_h = 0
 
     def __init__(
         self,
@@ -99,7 +104,10 @@ class OverlayWindow(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
 
         self.setWindowOpacity(max(0.1, min(1.0, alpha)))
-        self.resize(self.img_w, self.img_h)
+        # 固定尺寸（不是單純 resize）—— 顯示尺寸只由 img_w / img_h 決定，
+        # 宣告成固定值後 Qt 與平台層都會把它當成唯一合法大小，少一條被改動的路徑。
+        # 使用者拉右下角改大小時由 _apply_resize 重新宣告新的固定尺寸。
+        self.setFixedSize(self.img_w, self.img_h)
         cx, cy = clamp_to_screen(position[0], position[1], self.img_w, self.img_h)
         self.move(cx, cy)
         self.show()
@@ -331,12 +339,16 @@ class OverlayWindow(QWidget):
         """
         if new_w == self.img_w and new_h == self.img_h:
             return
+        # 先更新期望尺寸，再改視窗 —— setFixedSize 會同步觸發 resizeEvent →
+        # _enforce_canvas_size，那時比對的必須是新值，否則使用者主動改的尺寸
+        # 會被自癒當成「被平台改壞」而立刻改回去
         self.img_w = new_w
         self.img_h = new_h
         self._render_frames_at_size(new_w, new_h)
         r = self._CLOSE_R
         self._close_rect = QRect(self.img_w - r * 2 - 4, 4, r * 2, r * 2)
-        self.resize(new_w, new_h)
+        # 尺寸是固定值宣告的，resize() 會被 Qt 夾回舊值，得重新宣告固定尺寸
+        self.setFixedSize(new_w, new_h)
         self.update()
 
     def keyPressEvent(self, event):  # noqa: N802
@@ -369,6 +381,18 @@ class OverlayWindow(QWidget):
                 self.on_size_change(self.overlay_id, self.img_w, self.img_h)
             except Exception:
                 pass
+
+    # --------------------------------------------------
+    # 尺寸自癒（跨不同縮放螢幕拖曳）—— 行為見 DpiSizeGuardMixin
+    # --------------------------------------------------
+
+    def _target_size(self) -> tuple[int, int]:
+        """顯示尺寸會被使用者改（拖右下角把手 / 方向鍵）
+
+        _apply_resize 先更新 img_w / img_h 才改視窗，所以使用者主動改尺寸的路徑
+        比對後相等，不會被自癒擋掉。
+        """
+        return self.img_w, self.img_h
 
     # --------------------------------------------------
     # 公開 API
