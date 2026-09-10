@@ -60,10 +60,15 @@ def win(qapp, image_path):
 
 
 def _force_shrink(w):
-    """繞過固定尺寸把 widget 改小 —— 模擬平台層在 DPI 切換時做的事
+    """繞過固定尺寸把 widget 改小 —— 驗本 class 有接上自癒
 
-    小窗以 setFixedSize 固定尺寸，一般 resize() 會被 Qt 夾回去；先解掉上下限才縮，
-    等同於平台事件直接改動 crect 的情形。
+    小窗以 setFixedSize 固定尺寸，一般 resize() 會被 Qt 夾回去，所以先解掉上下限
+    才縮。注意這**不等於**平台事件改動 crect 的情形：真正的 DPI 切換不會動到尺寸
+    約束，而這裡把約束一起拆了 —— 該狀態下 setFixedSize 也救得回來，測不出
+    `_enforce_canvas_size` 必須用 resize 的差別。那條由
+    tests/test_window_geometry.py 的 test_platform_level_shrink_self_heals 負責。
+
+    這裡釘的是接線：本 class 確實混入了 DpiSizeGuardMixin，且回報正確的目標尺寸。
     """
     w.setMinimumSize(0, 0)
     w.setMaximumSize(_SIZE_MAX, _SIZE_MAX)
