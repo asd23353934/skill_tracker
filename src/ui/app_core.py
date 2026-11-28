@@ -278,14 +278,15 @@ class AppCoreMixin:
         """保存全域設定（profile 狀態由 auto_save_current_profile 負責）"""
         self.config_manager.save()
 
-    def _update_persistent_skill(self, skill_id):
+    def _update_persistent_skill(self, skill_id, reposition: bool = True):
         """依目前的常駐 / 循環旗標建立或收掉待機小窗
 
         常駐與循環都要常駐顯示，因此只要其一為開就保留 0 待機小窗、兩者皆關才收掉。
         旗標直接讀 SkillService 的即時值，呼叫前請先完成狀態更新。
 
         Args:
-            skill_id: 技能 ID
+            skill_id:   技能 ID
+            reposition: 是否重排固定位置（批次呼叫時傳 False，最後統一重排一次）
         """
         wm = self.window_manager
         persistent = (self.skill_permanent.get(skill_id, False)
@@ -295,6 +296,22 @@ class AppCoreMixin:
                 wm.create_permanent_window(skill_id)
         elif skill_id in wm.active_windows:
             wm.active_windows[skill_id].close()
+        if reposition:
+            self._refresh_window_slots()
+
+    def _refresh_window_slots(self):
+        """「有設定」的技能／怪物變動 → 小窗固定位置重排
+
+        快捷鍵可能在 pynput 執行緒設定，有 after() 就排回主執行緒再動 UI。
+        """
+        wm = getattr(self, "window_manager", None)
+        if wm is None:
+            return
+        after = getattr(self, "after", None)
+        if callable(after):
+            after(0, wm.reposition_all)
+        else:
+            wm.reposition_all()
 
     def _dialog_parent(self):
         """V1 App 為 QMainWindow 自身；V2AppContext 取當前 active window。"""
@@ -336,8 +353,12 @@ class AppCoreMixin:
         return self.monster_service.get_all()
 
     def save_monsters(self):
-        """儲存怪物資料到 config.json（委派到 MonsterService）"""
+        """儲存怪物資料到 config.json（委派到 MonsterService）
+
+        設定怪物快捷鍵後會走這裡 → 怪物的固定位置可能變動，一併重排。
+        """
         self.monster_service.save()
+        self._refresh_window_slots()
 
     def auto_save_current_profile(self):
         """自動保存當前配置到檔案（委派到 SkillService）"""
@@ -360,6 +381,8 @@ class AppCoreMixin:
         if page is not None:
             page.refresh_status_counts()
             page.refresh_card(skill_id)
+        # 設定 / 清除快捷鍵會改變誰有固定位置
+        self._refresh_window_slots()
 
     def update_skill_setting_exclusive(self, skill_id, setting_type, var):
         """更新技能設定（常駐 / 循環互斥，委派到 SkillService）"""
@@ -447,7 +470,7 @@ class AppCoreMixin:
                         self.window_manager.active_windows[sid].close()
 
             for sid, val in results.items():
-                self._update_persistent_skill(sid)
+                self._update_persistent_skill(sid, reposition=False)
                 if sid in self.permanent_vars:
                     self.permanent_vars[sid].setChecked(val)
 
@@ -465,7 +488,7 @@ class AppCoreMixin:
             for sid, val in results.items():
                 if sid in self.loop_vars:
                     self.loop_vars[sid].setChecked(val)
-                self._update_persistent_skill(sid)
+                self._update_persistent_skill(sid, reposition=False)
 
         elif setting_type == "alert":
             results = self.skill_service.toggle_all_alert()
@@ -473,6 +496,8 @@ class AppCoreMixin:
                 if sid in self.alert_enabled_vars:
                     self.alert_enabled_vars[sid].setChecked(val)
 
+        # 批次切換時逐個技能不重排，最後統一重排一次固定位置
+        self._refresh_window_slots()
         self._save_config()
         self.auto_save_current_profile()
 
@@ -584,7 +609,7 @@ class AppCoreMixin:
         if not monster or not monster.get("hotkey"):
             return
         self.monster_service.clear_hotkey(monster_id)
-        self.monster_service.save()
+        self.save_monsters()          # 含固定位置重排
         card = self.monster_page.cards.get(monster_id) if hasattr(self, "monster_page") else None
         if card:
             updater = getattr(card, "set_hotkey_text", None) or card.update_hotkey_display
@@ -638,13 +663,13 @@ class AppCoreMixin:
     def update_monster_permanent(self, monster_id, permanent_value):
         """更新怪物常駐設定（委派到 MonsterService）"""
         self.monster_service.set_permanent(monster_id, permanent_value)
-        self.monster_service.save()
         if permanent_value:
             if monster_id not in self.window_manager.active_windows:
                 self.window_manager.create_permanent_monster_window(monster_id)
         else:
             if monster_id in self.window_manager.active_windows:
                 self.window_manager.active_windows[monster_id].close()
+        self.save_monsters()          # 含固定位置重排（常駐會改變怪物有沒有固定位置）
 
     # --------------------------------------------------
     # Profile 切換（V2 dropdown 用；V1 走 ProfileManagerDialog）
