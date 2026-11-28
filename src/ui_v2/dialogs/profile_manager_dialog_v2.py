@@ -186,6 +186,9 @@ class ProfileManagerDialogV2(BaseDialogV2):
         if not dlg.exec() or not dlg.name:
             return
         if self.app.create_profile(dlg.name, template=dlg.template):
+            # 新增完直接切過去：不切的話技能頁仍是舊配置，使用者以為
+            # 範本 / 接著勾的設定沒生效（「只看已設定」篩不到）
+            self.app.switch_profile(dlg.name)
             self._refresh_list()
 
     def _on_duplicate(self):
