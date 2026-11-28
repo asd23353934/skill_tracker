@@ -62,6 +62,9 @@ class SkillService:
         self._sound_overrides: dict[str, str] = {}
         self._alert_sound_overrides: dict[str, str] = {}
         self._hotkeys: dict[str, str] = {}  # skill_id → hotkey
+        # 技能頁分組折疊狀態："<category>:<subcategory>" → True(折疊)/False(展開)；
+        # 缺鍵由 job_groups.is_group_collapsed 套預設規則
+        self._collapsed_groups: dict[str, bool] = {}
 
     # --------------------------------------------------
     # 狀態查詢 (Task 1.2)
@@ -289,6 +292,31 @@ class SkillService:
         return None
 
     # --------------------------------------------------
+    # 分組折疊狀態
+    # --------------------------------------------------
+
+    def get_collapsed_groups(self) -> dict[str, bool]:
+        """取得分組折疊狀態（明確值；缺鍵代表沿用預設規則）"""
+        return self._collapsed_groups.copy()
+
+    def set_group_collapsed(self, key: str, collapsed: bool) -> None:
+        """設定單一分組的折疊狀態
+
+        Args:
+            key:       job_groups.collapse_key(category, subcategory)
+            collapsed: True = 折疊
+        """
+        self._collapsed_groups[key] = bool(collapsed)
+
+    @staticmethod
+    def _sanitize_collapsed_groups(raw) -> dict[str, bool]:
+        """profile 讀入的 collapsed_groups 只保留 str → bool，其餘丟棄（手改壞檔不致誤判）"""
+        if not isinstance(raw, dict):
+            return {}
+        return {k: v for k, v in raw.items()
+                if isinstance(k, str) and isinstance(v, bool)}
+
+    # --------------------------------------------------
     # 批次操作 (Task 1.6)
     # --------------------------------------------------
 
@@ -365,6 +393,7 @@ class SkillService:
             "alert_seconds_overrides": self._alert_seconds_overrides.copy(),
             "sound_overrides": self._sound_overrides.copy(),
             "alert_sound_overrides": self._alert_sound_overrides.copy(),
+            "collapsed_groups": self._collapsed_groups.copy(),
         }
 
     def load_from_profile(self, profile_data: dict) -> None:
@@ -379,6 +408,9 @@ class SkillService:
         self._alert_sound_overrides = profile_data.get(
             "alert_sound_overrides", {}
         ).copy()
+        self._collapsed_groups = self._sanitize_collapsed_groups(
+            profile_data.get("collapsed_groups")
+        )
 
         # 確保所有技能都有預設值
         for skill_id in self._skill_loader.get_all_skills():
@@ -421,6 +453,7 @@ class SkillService:
         self._alert_seconds_overrides.clear()
         self._sound_overrides.clear()
         self._alert_sound_overrides.clear()
+        self._collapsed_groups.clear()
         self._hotkeys.clear()
 
         # 還原 skill_manager 的 runtime 值

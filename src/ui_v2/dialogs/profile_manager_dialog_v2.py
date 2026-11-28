@@ -2,6 +2,7 @@
 V2 ProfileManagerDialog — profile CRUD（新增 / 複製 / 重命名 / 刪除）
 
 切換 profile 由 skill 頁 dropdown 處理，本 dialog 不重複該入口。
+「新增」可選職業範本（job_groups.JOB_TEMPLATES）：只展開該職業分組並預設常用 buff。
 所有 CRUD 委派給 AppCoreMixin.create/duplicate/rename/delete_profile，
 toast 由 mixin 端 emit。
 """
@@ -9,13 +10,17 @@ toast 由 mixin 端 emit。
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
-    QListWidget, QListWidgetItem, QPushButton, QInputDialog, QMessageBox,
+    QListWidget, QListWidgetItem, QPushButton, QInputDialog, QMessageBox, QLineEdit,
 )
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont
 
 from src.ui_v2.theme_v2 import V2Theme as T
 from src.ui_v2.dialogs.base_dialog_v2 import BaseDialogV2
+from src.ui_v2.components import ArrowComboBox
+from src.domain.job_groups import JOB_TEMPLATES
+
+NO_TEMPLATE_LABEL = "不使用範本（全部技能，預設折疊）"
 
 
 def _btn(label: str, on_click, *, primary: bool = False, danger: bool = False) -> QPushButton:
@@ -36,6 +41,76 @@ def _btn(label: str, on_click, *, primary: bool = False, danger: bool = False) -
     )
     btn.clicked.connect(on_click)
     return btn
+
+
+class NewProfileDialogV2(BaseDialogV2):
+    """新增配置對話框：名稱 + 職業範本
+
+    accept 後讀 `self.name`（已去前後空白）與 `self.template`
+    （JOB_TEMPLATES 的 key；不使用範本為 None）。
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent, title="新增配置", width=380, height=270)
+        self.name: str = ""
+        self.template: str | None = None
+        self._build_body()
+        self._build_footer()
+
+    def _build_body(self):
+        L = self.body_layout()
+        L.addWidget(T.make_label("配置名稱", T.FONT_LABEL))
+        self._name_edit = QLineEdit()
+        self._name_edit.setFixedHeight(T.BTN_H)
+        self._name_edit.setPlaceholderText("例：主教練功")
+        self._name_edit.setStyleSheet(
+            f"QLineEdit {{ color: {T.TEXT_HI}; background: {T.BG_INPUT};"
+            f" border: 1px solid {T.BORDER}; border-radius: {T.R_SM}px;"
+            f" padding: 0 10px; font-size: 12px; }}"
+            f"QLineEdit:focus {{ border-color: {T.ORANGE}; }}"
+        )
+        self._name_edit.returnPressed.connect(self._on_accept)
+        L.addWidget(self._name_edit)
+
+        L.addWidget(T.make_label("職業範本", T.FONT_LABEL))
+        self._template_combo = ArrowComboBox()
+        self._template_combo.setFixedHeight(T.BTN_H)
+        self._template_combo.setStyleSheet(
+            T.combo_qss(bg=T.BG_INPUT, border=T.BORDER))
+        self._template_combo.addItem(NO_TEMPLATE_LABEL, None)
+        for name in JOB_TEMPLATES:
+            self._template_combo.addItem(name, name)
+        L.addWidget(self._template_combo)
+        hint = T.make_label(
+            "選職業會只展開該職業分組，並預設開啟常用 buff 的常駐與提醒。",
+            T.FONT_CAPTION)
+        hint.setWordWrap(True)
+        L.addWidget(hint)
+        L.addStretch()
+
+    def _build_footer(self):
+        F = self.footer_layout()
+        cancel = QPushButton("取消")
+        cancel.setProperty("kind", "ghost")
+        cancel.setCursor(Qt.CursorShape.PointingHandCursor)
+        cancel.setFixedHeight(T.BTN_H)
+        cancel.clicked.connect(self.reject)
+        F.addWidget(cancel)
+        ok = QPushButton("新增")
+        ok.setProperty("kind", "primary")
+        ok.setCursor(Qt.CursorShape.PointingHandCursor)
+        ok.setFixedHeight(T.BTN_H)
+        ok.clicked.connect(self._on_accept)
+        F.addWidget(ok)
+
+    def _on_accept(self):
+        name = self._name_edit.text().strip()
+        if not name:
+            self._name_edit.setFocus()
+            return
+        self.name = name
+        self.template = self._template_combo.currentData()
+        self.accept()
 
 
 class ProfileManagerDialogV2(BaseDialogV2):
@@ -107,10 +182,10 @@ class ProfileManagerDialogV2(BaseDialogV2):
         self._refresh_list()  # 更新「（當前）」標記
 
     def _on_create(self):
-        name, ok = QInputDialog.getText(self, "新增配置", "輸入新配置名稱:")
-        if not ok or not name.strip():
+        dlg = NewProfileDialogV2(self)
+        if not dlg.exec() or not dlg.name:
             return
-        if self.app.create_profile(name.strip()):
+        if self.app.create_profile(dlg.name, template=dlg.template):
             self._refresh_list()
 
     def _on_duplicate(self):

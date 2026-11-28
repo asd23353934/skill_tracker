@@ -35,6 +35,9 @@ from src.infrastructure.repositories import SkillRepository
 from src.infrastructure.skill_loader import SkillLoader
 from src.infrastructure.sound_manager import SoundManager
 from src.domain.services import SkillService, MonsterService
+from src.domain.job_groups import (
+    build_template_overrides, collapse_key, is_group_collapsed as _resolve_group_collapsed,
+)
 from src.ui.skill_pixmap_cache import SkillPixmapCache
 from src.ui.hotkey_manager import HotkeyManager
 from src.ui.window_manager import WindowManager
@@ -746,10 +749,62 @@ class AppCoreMixin:
                 for sid, meta in all_skills.items()
             },
             "cooldown_overrides": {},
+            # 空 = 全部套預設折疊規則（玩家職業分組折疊、共通展開）
+            "collapsed_groups": {},
         }
 
-    def create_profile(self, name: str) -> bool:
-        """新增 profile；name 重複 / 空字串會 toast error 並回 False。"""
+    # --------------------------------------------------
+    # 技能頁分組折疊
+    # --------------------------------------------------
+
+    def is_group_collapsed(self, category: str, subcategory: str) -> bool:
+        """分組是否折疊：profile 明確值優先，缺鍵套 job_groups 預設規則"""
+        ids = (self.skill_manager.get_categories(category) or {}).get(subcategory, [])
+        has_state = any(
+            (self.skill_manager.get_skill(sid) or {}).get("hotkey")
+            or self.skill_permanent.get(sid, False)
+            or self.skill_loop.get(sid, False)
+            for sid in ids
+        )
+        return _resolve_group_collapsed(
+            category, subcategory,
+            self.skill_service.get_collapsed_groups(), has_state,
+        )
+
+    def set_group_collapsed(self, category: str, subcategory: str, collapsed: bool) -> None:
+        """記錄分組折疊狀態並存回當前 profile"""
+        self.skill_service.set_group_collapsed(
+            collapse_key(category, subcategory), collapsed
+        )
+        self.auto_save_current_profile()
+
+    def _apply_job_template(self, state: dict, template: str) -> None:
+        """把職業範本套到新 profile state（就地修改）
+
+        展開範本分組、其餘玩家分組折疊；範本 buff 預設常駐 + 提前提示。
+        config.json 不存在的 buff id 略過。
+
+        Raises:
+            KeyError: 範本名稱不存在
+        """
+        player_groups = list((self.skill_manager.get_categories("player") or {}).keys())
+        overrides = build_template_overrides(template, player_groups)
+        state["collapsed_groups"] = overrides["collapsed_groups"]
+        all_skills = self.skill_manager.get_all_skills()
+        for sid in overrides["permanent_on"]:
+            if sid not in all_skills:
+                continue
+            state["permanent"][sid] = True
+            state["loop"][sid] = False
+            state["alert_enabled"][sid] = True
+
+    def create_profile(self, name: str, template: str | None = None) -> bool:
+        """新增 profile；name 重複 / 空字串 / 範本不存在會 toast error 並回 False。
+
+        Args:
+            name:     配置名稱
+            template: 職業範本名稱（job_groups.JOB_TEMPLATES 的 key）；None = 不套範本
+        """
         name = (name or "").strip()
         if not name:
             self._toast_or_skip("配置名稱不可為空", "error")
@@ -758,11 +813,18 @@ class AppCoreMixin:
             self._toast_or_skip(f"配置 '{name}' 已存在！", "error")
             return False
         default_state = self._build_factory_default_profile_state()
+        if template:
+            try:
+                self._apply_job_template(default_state, template)
+            except KeyError:
+                self._toast_or_skip(f"找不到職業範本「{template}」", "error")
+                return False
         ok = self.config_manager.save_profile(name, default_state)
         if not ok:
             self._toast_or_skip("新增失敗", "error")
             return False
-        self._toast_or_skip(f"已新增配置「{name}」", "success")
+        suffix = f"（範本：{template}）" if template else ""
+        self._toast_or_skip(f"已新增配置「{name}」{suffix}", "success")
         self._refresh_skill_page_v2_profile_selector()
         return True
 

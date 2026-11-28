@@ -9,15 +9,16 @@ SkillPageV2 / SkillCardV2 單元驗證腳本
 - 點擊 cooldown chip / reset 觸發對應 App 方法
 - card.refresh() 同步顯示且不再觸發 stateChanged
 - SkillPageV2 rebuild 後 app.cooldown_buttons[id] 指向新卡片
-- 頁首三顆 chip 觸發 app.toggle_all(key)
+- 頁首三顆 chip 確認後觸發 app.toggle_all(key)；取消不觸發
+- 分組折疊 / 搜尋 / 只看已設定 / 按鍵橫軸跳轉 / 點圖示試倒數 / checkbox tooltip
 """
 
 from __future__ import annotations
 
 import sys
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from src.ui_v2.pages.skill_page_v2 import SkillPageV2
 from src.ui_v2.pages.skill_card_v2 import SkillCardV2
@@ -281,10 +282,21 @@ def test_header_chips_call_toggle_all():
     app, _ = _build_fixture_app()
     page = SkillPageV2(parent=None, app=app)
 
-    # 三顆 chip 分別對應 permanent / loop / alert
-    page._on_toggle_all("permanent")
-    page._on_toggle_all("loop")
-    page._on_toggle_all("alert")
+    # 取消 → 不呼叫
+    with patch.object(QMessageBox, "question",
+                      return_value=QMessageBox.StandardButton.No) as q:
+        page._on_toggle_all("permanent")
+    check("cancel: toggle_all NOT called", app.toggle_all.call_count, 0)
+    msg = q.call_args.args[2]
+    check("confirm text mentions skill count", "6 個技能" in msg, True)
+    check("confirm text warns windows for 常駐", "倒數小窗" in msg, True)
+
+    # 三顆 chip 確認後分別對應 permanent / loop / alert
+    with patch.object(QMessageBox, "question",
+                      return_value=QMessageBox.StandardButton.Yes):
+        page._on_toggle_all("permanent")
+        page._on_toggle_all("loop")
+        page._on_toggle_all("alert")
 
     check("toggle_all called 3 times",
           app.toggle_all.call_count, 3)
@@ -293,6 +305,116 @@ def test_header_chips_call_toggle_all():
           args, [("permanent",), ("loop",), ("alert",)])
 
     page.deleteLater()
+
+
+def test_group_collapse():
+    print("[test_group_collapse]")
+    app, _ = _build_fixture_app()
+    # 主教折疊、其餘展開
+    app.is_group_collapsed.side_effect = lambda cat, sub: (cat, sub) == ("player", "主教")
+    page = SkillPageV2(parent=None, app=app)
+    page.rebuild()
+    col = page._columns[0]
+    card = col.cards["bishop_heal"]
+
+    check("collapse: column knows category", col.category, "player")
+    check("collapse: 主教 initially collapsed", col.is_collapsed("主教"), True)
+    check("collapse: 弓箭手 initially expanded", col.is_collapsed("弓箭手"), False)
+    check("collapse: collapsed card hidden", card.isHidden(), True)
+    check("collapse: archer card not hidden", col.cards["archer_shot"].isHidden(), False)
+    check("collapse: collapsed card still registered",
+          app.skill_card_widgets.get("bishop_heal") is card, True)
+
+    group = next(g for g in col._groups if g.name == "主教")
+    group.header.toggled.emit()          # 等同點擊標題
+    check("collapse: toggle expands", col.is_collapsed("主教"), False)
+    check("collapse: card shown after expand", card.isHidden(), False)
+    check("collapse: set_group_collapsed(player, 主教, False)",
+          app.set_group_collapsed.call_args_list[-1].args, ("player", "主教", False))
+    group.header.toggled.emit()
+    check("collapse: toggle collapses again", card.isHidden(), True)
+    check("collapse: set_group_collapsed called twice",
+          app.set_group_collapsed.call_count, 2)
+
+    page.deleteLater()
+
+
+def _visible_ids(col):
+    return sorted(sid for sid, c in col.cards.items() if not c.isHidden())
+
+
+def test_search_and_only_configured():
+    print("[test_search_and_only_configured]")
+    app, _ = _build_fixture_app()
+    app.is_group_collapsed.side_effect = lambda cat, sub: cat == "player"   # 玩家全折疊
+    page = SkillPageV2(parent=None, app=app)
+    page.rebuild()
+    player, boss = page._columns[0], page._columns[1]
+    check("search: initially player cards hidden", _visible_ids(player), [])
+
+    page._search.setText("祝")
+    check("search: only 祝福 visible", _visible_ids(player), ["bishop_bless"])
+    check("search: boss column all hidden", _visible_ids(boss), [])
+    check("search: boss empty hint shown", boss._empty_hint.isHidden(), False)
+    check("search: player empty hint hidden", player._empty_hint.isHidden(), True)
+    grp = {g.name: g for g in player._groups}
+    check("search: 弓箭手 header hidden", grp["弓箭手"].header.isHidden(), True)
+    check("search: 主教 header shown", grp["主教"].header.isHidden(), False)
+    check("search: persisted collapse untouched", grp["主教"].collapsed, True)
+    check("search: set_group_collapsed not called", app.set_group_collapsed.call_count, 0)
+
+    page._search.setText("")
+    check("search cleared: back to collapsed", _visible_ids(player), [])
+    check("search cleared: boss visible again", _visible_ids(boss), ["horntail_atk", "zakum_arm"])
+
+    # 只看已設定：bishop_bless 有 F1；elixir 設常駐
+    app.skill_permanent["elixir"] = True
+    page._only_configured.setChecked(True)
+    visible = _visible_ids(player) + _visible_ids(boss) + _visible_ids(page._columns[2])
+    check("only configured: bless + elixir", sorted(visible), ["bishop_bless", "elixir"])
+    # 與搜尋 AND
+    page._search.setText("萬靈")
+    visible = _visible_ids(player) + _visible_ids(page._columns[2])
+    check("only configured AND search", visible, ["elixir"])
+    page.deleteLater()
+
+
+def test_hotkey_bar_jump():
+    print("[test_hotkey_bar_jump]")
+    app, _ = _build_fixture_app()
+    app.is_group_collapsed.side_effect = lambda cat, sub: cat == "player"
+    page = SkillPageV2(parent=None, app=app)
+    page.rebuild()
+    player = page._columns[0]
+    # 搜尋擋住目標 → 跳轉時清掉篩選並 toast
+    page._search.setText("箭雨")
+    page.jump_to_skill("bishop_bless")
+    check("jump: search cleared", page._search.text(), "")
+    check("jump: toast shown", app.toast.show.call_count, 1)
+    check("jump: target visible", player.cards["bishop_bless"].isHidden(), False)
+    check("jump: persisted state unchanged", player.is_collapsed("主教"), True)
+    check("jump: set_group_collapsed not called", app.set_group_collapsed.call_count, 0)
+
+    # 橫軸 chip 點擊走 jump_to_skill
+    from src.ui_v2.pages.skill_page_v2 import _HotkeyChip
+    chips = page.findChildren(_HotkeyChip)
+    check("hotkey bar has 1 chip (F1)", len(chips), 1)
+    page.deleteLater()
+
+
+def test_icon_click_and_tooltips():
+    print("[test_icon_click_and_tooltips]")
+    app, skills = _build_fixture_app()
+    card = SkillCardV2(None, app, "bishop_bless", skills["bishop_bless"], "#6CC7FF")
+    from src.ui_v2.pages.skill_card_v2 import SkillIconBadge
+    badge = card.findChildren(SkillIconBadge)[0]
+    check("icon has pointing cursor",
+          badge.cursor().shape(), __import__("PySide6.QtCore", fromlist=["Qt"]).Qt.CursorShape.PointingHandCursor)
+    badge._on_click()
+    check("icon click -> trigger_skill", app.window_manager.trigger_skill.call_args.args, ("bishop_bless",))
+    check("常 tooltip explains", "按快捷鍵重新計時" in card._cb_perm.toolTip(), True)
+    check("循 tooltip explains", "自動重新" in card._cb_loop.toolTip(), True)
+    card.deleteLater()
 
 
 def test_unregister_cleans_dicts():
@@ -353,6 +475,10 @@ def main():
     test_card_refresh_silences_state_changed()
     test_rebuild_reregisters_widgets()
     test_header_chips_call_toggle_all()
+    test_group_collapse()
+    test_search_and_only_configured()
+    test_hotkey_bar_jump()
+    test_icon_click_and_tooltips()
     test_unregister_cleans_dicts()
     test_skill_page_self_registers()
     test_profile_selector()

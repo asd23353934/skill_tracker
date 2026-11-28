@@ -23,7 +23,9 @@
 - 提秒 pill  → app.edit_alert_seconds
 - ⋮        → V2 SkillDetailDialogV2
 
-頁首 chip（快速切換）→ app.toggle_all('permanent'|'loop'|'alert')
+頁首 chip（快速切換）→ 確認對話框 → app.toggle_all('permanent'|'loop'|'alert')
+頁首搜尋框 / 「只看已設定」→ 各欄 SkillColumnV2.apply_filter(predicate)（不改持久折疊）
+頁首按鍵橫軸 chip → 對應欄 reveal_card（暫時展開 + 捲動 + 高亮）
 
 刷新時機：
 - showEvent: 首次 rebuild 全頁
@@ -37,15 +39,42 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QFrame, QLabel, QScrollArea,
+    QLineEdit, QMessageBox,
 )
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 
 from src.ui_v2.theme_v2 import V2Theme as T
-from src.ui_v2.components import ArrowComboBox, clear_layout_widgets
+from src.ui_v2.components import (
+    ArrowComboBox, clear_layout_widgets, icon_button, show_toast,
+)
 from src.ui_v2.pages.skill_column_v2 import SkillColumnV2
 from src.ui_v2.pages.skill_card_v2 import SkillCardV2
+from src.domain.job_groups import sort_sections
+
+
+# 快速切換：key → (動作名稱, 開啟時是否會顯示倒數小窗)
+_TOGGLE_LABELS = {
+    "permanent": ("常駐", True),
+    "loop":      ("循環", True),
+    "alert":     ("提前提示", False),
+}
+
+
+class _HotkeyChip(QFrame):
+    """按鍵橫軸上的可點擊 chip"""
+
+    clicked = Signal()
+
+    def mousePressEvent(self, e):  # noqa: N802
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+            e.accept()
+            return
+        super().mousePressEvent(e)
 
 
 _CATEGORY_DEFS = [
@@ -82,6 +111,9 @@ class SkillPageV2(QWidget):
         bar.addWidget(self._build_help_btn())
         bar.addSpacing(T.S_MD)
         bar.addWidget(self._build_profile_selector())
+        bar.addSpacing(T.S_MD)
+        bar.addWidget(self._build_search_box())
+        bar.addWidget(self._build_only_configured_chip())
         bar.addStretch()
         bar.addWidget(self._build_hotkey_bar(), 0)
         bar.addSpacing(T.S_SM)
@@ -99,6 +131,119 @@ class SkillPageV2(QWidget):
         self._content_layout = QHBoxLayout()
         self._content_layout.setSpacing(T.S_MD)
         root.addLayout(self._content_layout, 1)
+
+    # --------------------------------------------------
+    # 搜尋 / 只看已設定
+    # --------------------------------------------------
+    def _build_search_box(self) -> QWidget:
+        """搜尋框（依技能名稱即時篩選三欄）+ 清除鈕"""
+        from src.ui_v2.lucide import lucide_pixmap
+        wrap = QFrame()
+        wrap.setObjectName("skill_search")
+        wrap.setFixedHeight(30)
+        wrap.setFixedWidth(180)
+        wrap.setStyleSheet(
+            f"QFrame#skill_search {{ background: {T.BG_INPUT};"
+            f" border: 1px solid {T.BORDER}; border-radius: {T.R_SM}px; }}"
+        )
+        h = QHBoxLayout(wrap)
+        h.setContentsMargins(8, 0, 4, 0)
+        h.setSpacing(4)
+        icon = QLabel()
+        icon.setPixmap(lucide_pixmap("search", T.TEXT_DIM, 13, stroke=1.8))
+        icon.setStyleSheet("background: transparent; border: none;")
+        h.addWidget(icon)
+        self._search = QLineEdit()
+        self._search.setPlaceholderText("搜尋技能")
+        self._search.setStyleSheet(
+            f"QLineEdit {{ color: {T.TEXT_HI}; background: transparent;"
+            f" border: none; font-size: 12px; }}"
+        )
+        self._search.textChanged.connect(lambda _t: self._apply_filters())
+        h.addWidget(self._search, 1)
+        self._search_clear = icon_button("x", "清除搜尋", size=20, icon_size=12)
+        self._search_clear.clicked.connect(self._search.clear)
+        self._search_clear.setVisible(False)
+        h.addWidget(self._search_clear)
+        return wrap
+
+    def _build_only_configured_chip(self) -> QPushButton:
+        """「只看已設定」切換 chip：只顯示有快捷鍵 / 常駐 / 循環的技能"""
+        btn = QPushButton("只看已設定")
+        btn.setCheckable(True)
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.setFixedHeight(T.CHIP_H + 4)
+        btn.setToolTip("只顯示已設快捷鍵、常駐或循環的技能")
+        c = T.CYAN
+        btn.setStyleSheet(
+            f"QPushButton {{ color: {T.TEXT_DIM}; background: transparent;"
+            f" border: 1px solid {T.BORDER_SOFT}; border-radius: {T.R_SM}px;"
+            f" padding: 0 10px; font-size: 11px; font-weight: 700; }}"
+            f"QPushButton:hover {{ border-color: {T.BORDER_HOVER}; color: {T.TEXT}; }}"
+            f"QPushButton:checked {{ color: {c}; background: {T.alpha(c, 38)};"
+            f" border-color: {T.alpha(c, 120)}; }}"
+        )
+        btn.toggled.connect(lambda _on: self._apply_filters())
+        self._only_configured = btn
+        return btn
+
+    def _is_configured(self, sid: str) -> bool:
+        """技能是否已設快捷鍵 / 常駐 / 循環（當前 profile）"""
+        meta = self.app.skill_manager.get_skill(sid) or {}
+        return bool(meta.get("hotkey")
+                    or self.app.skill_permanent.get(sid, False)
+                    or self.app.skill_loop.get(sid, False))
+
+    def _current_predicate(self) -> Callable[[str], bool] | None:
+        """依搜尋字串與「只看已設定」組合 predicate（AND）；都沒設回 None"""
+        search = getattr(self, "_search", None)
+        only = getattr(self, "_only_configured", None)
+        query = search.text().strip().lower() if search is not None else ""
+        only_on = bool(only is not None and only.isChecked())
+        if not query and not only_on:
+            return None
+        sm = self.app.skill_manager
+
+        def _pred(sid: str) -> bool:
+            if query:
+                name = ((sm.get_skill(sid) or {}).get("name") or "").lower()
+                if query not in name:
+                    return False
+            return not only_on or self._is_configured(sid)
+        return _pred
+
+    def _apply_filters(self):
+        """把目前的搜尋 / 篩選套到三欄"""
+        search = getattr(self, "_search", None)
+        if search is not None:
+            self._search_clear.setVisible(bool(search.text()))
+        if self.app is None or getattr(self.app, "skill_manager", None) is None:
+            return
+        pred = self._current_predicate()
+        for col in self._columns:
+            col.apply_filter(pred)
+
+    def _clear_filters(self):
+        """清掉搜尋與「只看已設定」（只重算一次）"""
+        for w in (self._search, self._only_configured):
+            w.blockSignals(True)
+        self._search.clear()
+        self._only_configured.setChecked(False)
+        for w in (self._search, self._only_configured):
+            w.blockSignals(False)
+        self._apply_filters()
+
+    def jump_to_skill(self, sid: str):
+        """按鍵橫軸 chip 點擊：必要時清除篩選，再請所屬欄位暫時展開 + 捲動 + 高亮"""
+        pred = self._current_predicate()
+        if pred is not None and not pred(sid):
+            self._clear_filters()
+            name = (self.app.skill_manager.get_skill(sid) or {}).get("name", sid)
+            show_toast(self.app, f"已清除篩選以顯示「{name}」", "info")
+        for col in self._columns:
+            if col.has_card(sid):
+                col.reveal_card(sid)
+                return
 
     def _build_profile_selector(self) -> QWidget:
         """ProfileSelector — combo + 管理小按鈕，水平包裝為一個 QWidget"""
@@ -173,7 +318,11 @@ class SkillPageV2(QWidget):
                            width=480, height=460)
         body = dlg.body_layout()
         items = [
-            ("點技能圖示", "開始倒數；倒數中再點可關閉（常駐／循環則改為重新計時）。"),
+            ("點卡片上的技能圖示", "直接開始一次倒數（等同按快捷鍵），不用進遊戲也能試小窗與語音；倒數中再點可關閉（常駐／循環則改為重新計時）。"),
+            ("分組", "點分組標題可展開／收合，狀態會記在目前配置。"),
+            ("搜尋／只看已設定", "頁首搜尋框依技能名稱篩選；「只看已設定」只顯示已設快捷鍵、常駐或循環的技能。"),
+            ("按鍵橫軸", "頁首右側列出已設的快捷鍵，點一下會跳到該技能卡片。"),
+            ("快速切換", "一次切換「全部技能」（含 BOSS、道具）的常駐／循環／提醒，執行前會先確認。"),
             ("常駐", "技能視窗固定顯示不關閉，按快捷鍵重新計時。"),
             ("循環", "倒數歸零後自動重新開始倒數。"),
             ("提前提示", "剩 N 秒時邊框閃爍並語音／音效提醒（秒數在技能詳細設定調整）。"),
@@ -275,14 +424,16 @@ class SkillPageV2(QWidget):
 
     def _make_hotkey_chip(self, sid: str, name: str, key: str,
                           accent: str) -> QFrame:
-        """單一 chip：[技能 icon] [key]，accent 染色，技能名給 tooltip"""
-        chip = QFrame()
+        """單一 chip：[技能 icon] [key]，accent 染色，技能名給 tooltip；點擊跳到該卡片"""
+        chip = _HotkeyChip()
+        chip.setCursor(Qt.CursorShape.PointingHandCursor)
+        chip.clicked.connect(lambda s=sid: self.jump_to_skill(s))
         chip.setStyleSheet(
             f"QFrame {{ background: {T.alpha(accent, 50)};"
             f" border-radius: {T.CHIP_H // 2}px; }}"
         )
         chip.setFixedHeight(22)
-        chip.setToolTip(f"{name} · {key}")
+        chip.setToolTip(f"{name} · {key}（點擊跳到卡片）")
 
         h = QHBoxLayout(chip)
         h.setContentsMargins(4, 0, 8, 0)
@@ -353,6 +504,7 @@ class SkillPageV2(QWidget):
         self._clear_layout()
         self._populate_layout()
         self._refresh_hotkey_bar()
+        self._apply_filters()            # rebuild 後重新套用目前搜尋 / 篩選
         self._built = True
 
     def refresh_status_counts(self):
@@ -372,16 +524,21 @@ class SkillPageV2(QWidget):
     def _populate_layout(self):
         for category_key, title, glyph, accent in _CATEGORY_DEFS:
             sections = self._collect_sections(category_key)
-            col = SkillColumnV2(self, self.app, title, glyph, accent, sections)
+            col = SkillColumnV2(self, self.app, title, glyph, accent, sections,
+                               category=category_key)
             self._content_layout.addWidget(col, 1)
             self._columns.append(col)
             self._registered_ids.update(col.cards.keys())
 
     def _collect_sections(self, category_key: str) -> list[tuple[str, list[str]]]:
-        """依 config.json 首次出現順序回傳 [(subcategory, [skill_id, ...])]"""
+        """回傳 [(subcategory, [skill_id, ...])]
+
+        玩家欄依 job_groups.PLAYER_GROUP_ORDER 職業順序；其他欄依 config.json 首次出現順序。
+        """
         categories = self.app.skill_manager.get_categories(category_key) or {}
         # dict 在 Python 3.7+ 保留插入順序；SkillLoader 按 config.json 順序建立
-        return [(sub, list(ids)) for sub, ids in categories.items()]
+        return sort_sections(category_key,
+                             [(sub, list(ids)) for sub, ids in categories.items()])
 
     # --------------------------------------------------
     # 局部 refresh
@@ -403,6 +560,33 @@ class SkillPageV2(QWidget):
         if not self._built:
             self.rebuild()
 
+    def _confirm_toggle_all(self, key: str) -> bool:
+        """快速切換前確認：寫出動作與影響技能數（避免一鍵誤觸改動全部技能）"""
+        label, opens_windows = _TOGGLE_LABELS.get(key, (key, False))
+        state = {
+            "permanent": self.app.skill_permanent,
+            "loop":      self.app.skill_loop,
+            "alert":     self.app.skill_alert_enabled,
+        }.get(key, {})
+        all_ids = list((self.app.skill_manager.get_all_skills() or {}).keys())
+        n = len(all_ids)
+        turning_on = not all(state.get(sid, False) for sid in all_ids)
+        if turning_on:
+            msg = f"將為全部 {n} 個技能（含 BOSS、道具）開啟「{label}」。"
+            if opens_windows:
+                msg += f"\n會同時顯示 {n} 個倒數小窗。"
+        else:
+            msg = f"將關閉全部 {n} 個技能的「{label}」。"
+        return QMessageBox.question(
+            self, f"快速切換：{label}", msg + "\n\n確定要繼續嗎？",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) == QMessageBox.StandardButton.Yes
+
     def _on_toggle_all(self, key: str):
-        if self.app is not None and hasattr(self.app, "toggle_all"):
-            self.app.toggle_all(key)
+        if self.app is None or not hasattr(self.app, "toggle_all"):
+            return
+        if not self._confirm_toggle_all(key):
+            return
+        self.app.toggle_all(key)
+        self._apply_filters()

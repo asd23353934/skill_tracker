@@ -29,6 +29,7 @@ icon.ico / icon.png      # app icon（.ico 給 exe；.png 給 V2 sidebar logo）
 release.py               # 發布單一入口（前置檢查→strip→build→restore→zip；唯一該跑的打包指令）
 scripts/
   strip_config_for_release.py  # release 前清 config.json 內可變區（--restore 還原）；由 release.py 呼叫
+  gen_job_skill_icons.py       # 補齊玩家技能缺少的 placeholder 圖示（職業色塊 + 技能名首字；已存在不覆蓋）
 src/infrastructure/      # 外部邊界（檔案 I/O、OS、第三方）
   config_manager.py      # 靜態 config.json（_internal/）+ 可變 config_user.json（exe 同層）分檔讀寫 + legacy 位置遷移
   skill_loader.py        # 技能元資料載入
@@ -45,6 +46,7 @@ src/domain/              # 純 Python 領域層（零 Qt 依賴）
   potion_service.py      # 藥水費用計算 / autosave / 紀錄序列化
   exp_table.py           # 經典 pre-Big-Bang 楓之谷每級所需經驗（Lv1–199；Artale 同系）
   exp_service.py         # 升級時間估算（區間經驗 / 需打隻數 / 預估時間）
+  job_groups.py          # 玩家技能職業分組順序 / 分組預設折疊規則 / 新增配置的職業範本
 src/ui/                  # V1/V2 共用控制層（V1 已下架；保留共用基礎）
   app_core.py            # AppCoreMixin — 提供 V2AppContext 的 domain backing
                          #   技能 / 怪物互動 + profile CRUD + apply_settings + switch_profile + delegates
