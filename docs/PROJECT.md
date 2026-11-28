@@ -88,6 +88,7 @@ src/ui_v2/               # V2 UI（正式 UI）
   dialogs/
     base_dialog_v2.py
     skill_detail_dialog_v2.py
+    skill_help_dialog_v2.py        # 技能倒數使用說明（頁首「!」開啟；三步驟 + 倒數小窗示意 + 分組說明，內容在 STEPS / HELP_SECTIONS）
     settings_dialog_v2.py          # 全域設定（完成/提前音開關 / 音量 / 視窗位置 / 快捷鍵限定 / 倒數小窗變色與穿透…）
     window_picker_dialog_v2.py     # 視窗挑選器（縮圖卡片網格，選快捷鍵限定的目標視窗）
     profile_manager_dialog_v2.py   # 配置管理（切換 / 新增 / 複製 / 重命名 / 刪除）

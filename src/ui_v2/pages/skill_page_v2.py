@@ -313,38 +313,10 @@ class SkillPageV2(QWidget):
 
     def _show_help(self):
         """開技能倒數使用說明（非 modal）"""
-        from src.ui_v2.dialogs.base_dialog_v2 import BaseDialogV2
-        dlg = BaseDialogV2(self.window(), title="技能倒數 — 使用說明",
-                           width=480, height=460)
-        body = dlg.body_layout()
-        items = [
-            ("點卡片上的技能圖示", "直接開始一次倒數（等同按快捷鍵），不用進遊戲也能試小窗與語音；倒數中再點可關閉（常駐／循環則改為重新計時）。"),
-            ("分組", "點分組標題可展開／收合，狀態會記在目前配置。"),
-            ("搜尋／只看已設定", "頁首搜尋框依技能名稱篩選；「只看已設定」只顯示已設快捷鍵、常駐或循環的技能。"),
-            ("按鍵橫軸", "頁首右側列出已設的快捷鍵，點一下會跳到該技能卡片。"),
-            ("快速切換", "一次切換「全部技能」（含 BOSS、道具）的常駐／循環／提醒，執行前會先確認。"),
-            ("常駐", "技能視窗固定顯示不關閉，按快捷鍵重新計時。"),
-            ("循環", "倒數歸零後自動重新開始倒數。"),
-            ("提前提示", "剩 N 秒時邊框閃爍並語音／音效提醒（秒數在技能詳細設定調整）。"),
-            ("快捷鍵", "在技能詳細設定按一個鍵，遊戲中按該鍵即觸發倒數。"),
-            ("語音", "每個技能完成／提前提示會念出名稱；可在詳細設定改回音效或靜音。"),
-            ("快捷鍵限定", "設定中可指定「只在某遊戲視窗為前景時」快捷鍵才會觸發。"),
-        ]
-        for title, desc in items:
-            row = QLabel(f"{title}　{desc}")
-            row.setWordWrap(True)
-            row.setTextFormat(Qt.TextFormat.PlainText)
-            row.setStyleSheet(
-                f"color: {T.TEXT}; background: transparent; font-size: 12px;")
-            body.addWidget(row)
-        body.addStretch()
-        close_btn = QPushButton("我知道了")
-        close_btn.setProperty("kind", "primary")
-        close_btn.setFixedHeight(T.BTN_H)
-        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        close_btn.clicked.connect(dlg.accept)
-        dlg.footer_layout().addWidget(close_btn)
+        from src.ui_v2.dialogs.skill_help_dialog_v2 import SkillHelpDialogV2
+        dlg = SkillHelpDialogV2(self.window())
         dlg.show()
+        return dlg
 
     def refresh_profile_selector(self):
         """CRUD 後重整 dropdown（不觸發 switch_profile）"""
