@@ -76,12 +76,24 @@ def test_create_button_calls_app():
           app_ctx.create_profile.call_args[0][0], "NewName")
     check("called with template=主教",
           app_ctx.create_profile.call_args.kwargs.get("template"), "主教")
+    # 新增成功 → 直接切到新配置（否則技能頁仍是舊配置，「只看已設定」篩不到範本技能）
+    check("create success: switched to new profile",
+          [c.args for c in app_ctx.switch_profile.call_args_list], [("NewName",)])
+
+    # 新增失敗（重名等）→ 不切換
+    app_ctx.create_profile.reset_mock()
+    app_ctx.switch_profile.reset_mock()
+    app_ctx.create_profile.return_value = False
+    with patch.object(NewProfileDialogV2, "exec", _fake_exec):
+        dlg._on_create()
+    check("create failed: no switch", app_ctx.switch_profile.call_count, 0)
 
     # 取消 → 不呼叫
     app_ctx.create_profile.reset_mock()
     with patch.object(NewProfileDialogV2, "exec", lambda self: False):
         dlg._on_create()
     check("cancel: create_profile NOT called", app_ctx.create_profile.call_count, 0)
+    check("cancel: no switch", app_ctx.switch_profile.call_count, 0)
 
 
 def test_new_profile_dialog_fields():
