@@ -55,7 +55,7 @@ sound_overrides, alert_sound_overrides
 ```
 
 - `skills` / `items`：唯讀，`ConfigManager` 以初始快照覆寫以防意外修改
-- `settings`：僅存跨配置的全域設定（視窗位置、完成/提前提示音開關 `enable_end_sound` / `enable_alert_sound`、音量、快捷鍵限定 `hotkey_app_filter_enabled` / `hotkey_app_target_exe` / `hotkey_app_target_label`、指令頁 per-command 玩家名稱 `command_names`、指令頁快捷鍵 `command_hotkeys`、current_profile 等）
+- `settings`：僅存跨配置的全域設定（視窗位置、完成/提前提示音開關 `enable_end_sound` / `enable_alert_sound`、倒數小窗顯示 `countdown_urgent_color` / `skill_window_click_through`、音量、快捷鍵限定 `hotkey_app_filter_enabled` / `hotkey_app_target_exe` / `hotkey_app_target_label`、指令頁 per-command 玩家名稱 `command_names`、指令頁快捷鍵 `command_hotkeys`、current_profile 等）
   - `command_names`：指令頁「需玩家名稱」指令的名稱記憶，結構為 `{ <指令key>: ["名稱1", ...] }`（每個指令各自一份、最近在前、去重、上限 20，名稱含 `#代碼` 原樣保存）。讀寫走 `ConfigManager.get_command_names` / `add_command_name` / `remove_command_name` / `rename_command_name`。
   - 升級相容（per-key fallback）：舊版單一共用清單 `command_recent_names` 仍可讀 — **未曾寫入過的指令 key**（不在 `command_names` map 中）以其作為唯讀初始來源；某指令 key 一旦被寫入（含被刪到空清單）即以 map 內的值為準、不再回填舊清單。fallback 以「key 是否在 map 中」判斷而非「map 是否存在」，避免對任一指令的首次刪除連帶清空其他尚未操作指令的繼承名單。
   - `command_hotkeys`：指令頁快捷鍵（指令層級 / MRU 觸發），結構為 `{ <指令key>: "KEY" }`。
@@ -64,6 +64,9 @@ sound_overrides, alert_sound_overrides
   - `command_hotkeys_enabled`：指令快捷鍵觸發總開關（bool，預設 `true`）。關閉後 `HotkeyManager` 比對按鍵時整個跳過指令命名空間，任何指令快捷鍵按下都不會觸發複製；不影響設定／清除快捷鍵本身。讀寫走 `ConfigManager.get_command_hotkeys_enabled` / `set_command_hotkeys_enabled`。
   - `command_hotkey_overlay_enabled`：指令頁「顯示快捷鍵小窗」勾選狀態（bool，預設 `false`）。啟動時由 `CommandPageV2` 還原 —— 勾選中就把 `CommandHotkeyOverlayV2` 自動開回來；小窗自己的 X 關閉也會寫回 `false`。小窗位置不持久化（每次從預設座標出現）。讀寫走 `ConfigManager.get_command_hotkey_overlay_enabled` / `set_command_hotkey_overlay_enabled`。
   - `messages`：複製訊息頁存的整段訊息（`list[str]`，新的在前）。內容整段由使用者輸入，重複內容不重覆存、上限 100 則（達上限時拒絕新增而非擠掉最舊的）。讀寫走 `ConfigManager.get_messages` / `add_message` / `update_message` / `remove_message`。
+  - `countdown_urgent_color`：倒數小窗「最後階段文字變色」（bool，預設 `true`）。計時中剩餘秒數 ≤ 該小窗的提前提示秒數（技能為 per-skill override 或全域 `alert_before_seconds`，怪物為 `alert_before`）時倒數文字轉黃，最後 3 秒轉紅；不看該技能是否開啟提前提示。由全域設定對話框切換，`apply_settings` 即時套用到存活小窗。
+  - `skill_window_click_through`：倒數小窗「滑鼠穿透」（bool，預設 `false`）。開啟後所有技能／怪物小窗不攔截滑鼠，點擊落到底下的遊戲；同時按住 Ctrl+Shift 時暫時恢復可互動（拖曳／重置／關閉），放開後恢復穿透（拖曳中放開會等拖曳結束）。由全域設定對話框切換，`apply_settings` 即時套用、不重建小窗。
+  - 以上兩個 key 舊版設定檔沒有時一律用 `DEFAULT_USER_SETTINGS` 的預設值。
 - `monsters` / `overlays`：各自的狀態完整存於此，不拆到 profiles
 
 ## config_user.json（user 可變區實際儲存位置）

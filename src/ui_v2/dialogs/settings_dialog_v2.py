@@ -121,7 +121,7 @@ class SettingsDialogV2(BaseDialogV2):
     """V2 設定對話框（8 欄與 V1 SettingsDialog 等價）"""
 
     def __init__(self, parent, app):
-        super().__init__(parent, title="設定", width=460, height=620)
+        super().__init__(parent, title="設定", width=460, height=680)
         self.app = app
         self._end_label_map: dict[str, str] = {}
         self._alert_label_map: dict[str, str] = {}
@@ -262,6 +262,27 @@ class SettingsDialogV2(BaseDialogV2):
         body.addWidget(_row("快捷鍵限定", hotkey_wrap,
                              hint="啟用後，快捷鍵只在下方指定的視窗為前景視窗時才會觸發，避免切到瀏覽器等其他視窗時誤觸"))
 
+        # 倒數小窗顯示（最後階段文字變色 / 滑鼠穿透）
+        self.urgent_color_cb = QCheckBox("最後階段文字變色")
+        self.urgent_color_cb.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.urgent_color_cb.setStyleSheet(_cb_qss)
+        self.urgent_color_cb.setChecked(bool(getattr(a, "countdown_urgent_color", True)))
+        self.click_through_cb = QCheckBox("滑鼠穿透")
+        self.click_through_cb.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.click_through_cb.setStyleSheet(_cb_qss)
+        self.click_through_cb.setChecked(bool(getattr(a, "skill_window_click_through", False)))
+        countdown_wrap = QWidget()
+        countdown_h = QHBoxLayout(countdown_wrap)
+        countdown_h.setContentsMargins(0, 0, 0, 0)
+        countdown_h.setSpacing(T.S_MD)
+        countdown_h.addWidget(self.urgent_color_cb)
+        countdown_h.addWidget(self.click_through_cb)
+        countdown_h.addStretch()
+        body.addWidget(_row(
+            "倒數小窗", countdown_wrap,
+            hint="變色：剩餘秒數到達提前提示秒數後文字轉黃、最後 3 秒轉紅。"
+                 "穿透：小窗不擋遊戲點擊，同時按住 Ctrl+Shift 可暫時拖曳、重置、關閉"))
+
         body.addStretch()
 
     def _open_window_picker(self):
@@ -354,6 +375,8 @@ class SettingsDialogV2(BaseDialogV2):
             "hotkey_app_filter_enabled": bool(self.hotkey_filter_cb.isChecked()) and bool(self._hotkey_target_exe),
             "hotkey_app_target_exe":     self._hotkey_target_exe,
             "hotkey_app_target_label":   self._hotkey_target_label,
+            "countdown_urgent_color":     bool(self.urgent_color_cb.isChecked()),
+            "skill_window_click_through": bool(self.click_through_cb.isChecked()),
         }
 
     def _on_confirm(self):

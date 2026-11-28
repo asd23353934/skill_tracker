@@ -106,6 +106,14 @@ def test_stripped_config_uses_default_settings(tmp_path):
     assert cm.config["monsters"] == []
 
 
+def test_fresh_install_countdown_window_defaults(tmp_path):
+    """倒數小窗顯示設定：fresh install 時文字變色預設開、滑鼠穿透預設關"""
+    cfg = _write_config(tmp_path, stripped=True)
+    cm = _cm(cfg)
+    assert cm.config["settings"]["countdown_urgent_color"] is True
+    assert cm.config["settings"]["skill_window_click_through"] is False
+
+
 def test_existing_user_config_overrides_inmemory(tmp_path):
     cfg = _write_config(tmp_path)
     # 先建一個 user 檔，跟 config.json 不同內容
