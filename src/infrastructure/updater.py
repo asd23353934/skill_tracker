@@ -214,13 +214,3 @@ class Updater:
             return latest_parts > current_parts
         except Exception:
             return False
-
-    def open_download_page(self):
-        """打開下載頁面"""
-        import webbrowser
-        if self.download_url:
-            webbrowser.open(self.download_url)
-        else:
-            webbrowser.open(
-                "https://github.com/asd23353934/skill_tracker/releases/latest"
-            )

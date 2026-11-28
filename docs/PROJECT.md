@@ -58,7 +58,7 @@ src/ui/                  # V1/V2 共用控制層（V1 已下架；保留共用�
   overlay_manager.py     # 浮動圖片視窗管理
   skill_window.py        # 單一技能倒數視窗（QWidget frameless；最後階段文字變色 / hover 資訊 tooltip / 滑鼠穿透切換）
   overlay_window.py      # 浮動圖片視窗（QWidget frameless, 透明）
-  theme.py               # 共用主題常量 AppTheme（浮動視窗 / hotkey manager 等使用）
+  theme.py               # 共用主題常量 AppTheme（浮動視窗 / hotkey manager 等使用；V2 頁面用 V2Theme）
   window_geometry.py     # 浮動視窗跨螢幕幾何：位置 clamp（防多螢幕拔除後座標看不見）
                          #   + DpiSizeGuardMixin（拖到不同縮放螢幕後補回縮水的邏輯尺寸，
                          #   技能小窗與浮動圖片共用；子類別實作 _target_size 回報合法尺寸）
@@ -67,7 +67,6 @@ src/ui_v2/               # V2 UI（正式 UI）
   theme_v2.py            # V2 主題常量 V2Theme
   header_v2.py           # V2 頁首（精簡為視窗控制 + 拖曳區）
   sidebar_v2.py          # V2 左側導覽（導覽項讀自 page_registry；齒輪→SettingsDialogV2）
-  status_bar_v2.py       # V2 底部狀態列
   components.py          # V2 共用元件（ArrowComboBox / IconBadge / StatusChip 等）
                          #   另含跨頁共用 helper：icon_button（純圖示方形鈕）/
                          #   clear_layout_widgets（清空 layout）/ show_toast（toast 容錯包裝）

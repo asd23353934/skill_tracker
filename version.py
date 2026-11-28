@@ -814,10 +814,3 @@ def get_version():
 def get_changelog():
     """獲取版本歷史"""
     return CHANGELOG
-
-def get_version_info():
-    """獲取完整版本資訊"""
-    return {
-        'version': VERSION,
-        'changelog': CHANGELOG
-    }

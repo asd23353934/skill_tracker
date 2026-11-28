@@ -189,42 +189,6 @@ def _readonly_metric(value: str, color: str = None,
     return lbl
 
 
-def _section_card(title: str, icon: str, accent: str,
-                  total_str: str = None) -> tuple[QFrame, QVBoxLayout]:
-    """區段卡：頭部 icon+標題+總計，回傳 (QFrame, body_layout)"""
-    f = QFrame()
-    f.setObjectName("sec_card")
-    f.setStyleSheet(
-        f"QFrame#sec_card {{ background: {T.BG_SURFACE};"
-        f" border: 1px solid {T.BORDER};"
-        f" border-radius: {T.R_LG}px; }}"
-    )
-    L = QVBoxLayout(f)
-    L.setContentsMargins(T.S_LG, T.S_MD, T.S_LG, T.S_MD)
-    L.setSpacing(T.S_SM)
-
-    head = QHBoxLayout()
-    head.setSpacing(T.S_SM)
-    head.addWidget(IconBadge(icon, accent, 28))
-    head.addWidget(T.make_label(title, T.FONT_CARD_TITLE))
-    head.addStretch()
-    if total_str is not None:
-        cap = QLabel("合計")
-        cap.setStyleSheet(
-            f"color: {T.TEXT_DIM}; font-size: 11px; background: transparent;"
-        )
-        head.addWidget(cap)
-        total = QLabel(total_str)
-        total.setStyleSheet(
-            f"color: {accent}; background: {T.alpha(accent, 38)};"
-            f" border-radius: {T.R_SM}px;"
-            f" padding: 2px 10px; font-size: 12px; font-weight: 700;"
-        )
-        head.addWidget(total)
-    L.addLayout(head)
-    return f, L
-
-
 # ════════════════════════════════════════════════════════════
 # _StackQty — 數量輸入器：組數 × 組大小(下拉) + 餘數 → 數量
 # ════════════════════════════════════════════════════════════
