@@ -54,7 +54,8 @@ src/ui/                  # V1/V2 共用控制層（V1 已下架；保留共用�
   dispatcher.py          # Dispatcher — 跨執行緒安全的回呼排程
   skill_pixmap_cache.py  # 技能 QPixmap 多尺寸預載快取
   hotkey_manager.py      # pynput 鍵盤監聽 / 快捷鍵綁定
-  window_manager.py      # 浮動技能視窗生命週期 / 多排排列（行距＝小窗實際高度）/ 滑鼠穿透與 Ctrl+Shift 輪詢
+  window_manager.py      # 浮動技能視窗生命週期 / 固定位置多排排列（有設定的技能／怪物依技能頁順序各佔一格，
+                         #   沒在倒數時留空；行距＝小窗實際高度）/ 滑鼠穿透與 Ctrl+Shift 輪詢
   overlay_manager.py     # 浮動圖片視窗管理
   skill_window.py        # 單一技能倒數視窗（QWidget frameless；最後階段文字變色 / hover 資訊 tooltip / 滑鼠穿透切換）
   overlay_window.py      # 浮動圖片視窗（QWidget frameless, 透明）

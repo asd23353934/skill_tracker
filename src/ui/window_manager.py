@@ -1,18 +1,24 @@
 """
 技能視窗管理模組
 處理技能視窗的生命週期、定位、群組拖曳
-Phase 4 將完整重寫為 PySide6 SkillWindow
+
+定位採固定位置：有設定的技能／怪物各佔一格（見 _slot_ids），沒在倒數時留空，
+同一個技能每次都出現在同一處。
 """
 
 import logging
 import os
 import sys
 
+from src.domain.job_groups import sort_sections
 from src.infrastructure.helpers import resource_path
 from src.infrastructure.key_state import is_ctrl_shift_held
 from src.infrastructure.window_enum import get_foreground_hwnd
 
 logger = logging.getLogger(__name__)
+
+# 固定位置的技能分類順序（與技能頁三欄一致）
+SLOT_CATEGORY_ORDER = ("player", "boss", "item")
 
 
 def _get_skill_window_cls():
@@ -420,9 +426,56 @@ class WindowManager:
         height = cls.layout_height(ws) if cls is not None else ws
         return height + self.V_GAP
 
-    def _calculate_position(self, skill_id):
-        """計算技能視窗位置（從右往左；超過一排往上疊）"""
-        index = self.window_order.index(skill_id)
+    def _slot_ids(self) -> list[str]:
+        """固定位置的順序：有設定的技能（依技能頁排列）→ 有設定的怪物
+
+        「有設定」= 技能有快捷鍵／常駐／循環（與技能頁「只看已設定」相同），
+        怪物有快捷鍵／常駐。每個 id 佔一個固定位置，沒在倒數時位置空著，
+        所以同一個技能每次都出現在同一處，不會因按鍵先後或別的小窗關閉而跳動。
+        """
+        app = self.app
+        ids: list[str] = []
+        # owner 沒有技能／怪物資料時（精簡替身）視為沒有固定位置 → 退回依出現先後排列
+        sm = getattr(app, "skill_manager", None)
+        if sm is not None and callable(getattr(sm, "get_categories", None)):
+            permanent = getattr(app, "skill_permanent", {}) or {}
+            loop = getattr(app, "skill_loop", {}) or {}
+            for category in SLOT_CATEGORY_ORDER:
+                sections = list((sm.get_categories(category) or {}).items())
+                for _sub, skill_ids in sort_sections(category, sections):
+                    for sid in skill_ids:
+                        if ((sm.get_skill(sid) or {}).get("hotkey")
+                                or permanent.get(sid, False)
+                                or loop.get(sid, False)):
+                            ids.append(sid)
+        get_monsters = getattr(app, "get_all_monsters", None)
+        if callable(get_monsters):
+            for monster in get_monsters() or []:
+                if monster.get("hotkey") or monster.get("permanent", False):
+                    ids.append(monster["id"])
+        return ids
+
+    def _layout_indices(self) -> dict[str, int]:
+        """每個小窗的排列序號：固定位置在前；沒有固定位置的（例如點圖示試倒數）
+        依出現先後接在所有固定位置之後"""
+        indices = {wid: i for i, wid in enumerate(self._slot_ids())}
+        n = len(indices)
+        for wid in self.window_order:
+            if wid not in indices:
+                indices[wid] = n
+                n += 1
+        return indices
+
+    def _calculate_position(self, skill_id, indices: dict[str, int] | None = None):
+        """計算小窗位置（從右往左；超過一排往上疊）
+
+        Args:
+            skill_id: 技能／怪物 ID（呼叫前須已加入 window_order）
+            indices:  _layout_indices() 結果；批次重排時傳入避免重算
+        """
+        if indices is None:
+            indices = self._layout_indices()
+        index = indices[skill_id]
         col = index % self.MAX_PER_ROW
         row = index // self.MAX_PER_ROW
 
@@ -431,10 +484,11 @@ class WindowManager:
         return (x, y)
 
     def reposition_all(self):
-        """重新定位所有技能視窗"""
+        """重新定位所有小窗（固定位置有變動、起始點移動、小窗關閉時呼叫）"""
+        indices = self._layout_indices()
         for skill_id in self.window_order:
             if skill_id in self.active_windows:
-                x, y = self._calculate_position(skill_id)
+                x, y = self._calculate_position(skill_id, indices)
                 self.active_windows[skill_id].update_position(x, y)
 
     def close_all(self):
