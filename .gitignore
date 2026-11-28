@@ -33,6 +33,7 @@ profiles/
 sounds/
 overlays/
 potion_autosave.json
+potion_saves/
 config_user.json
 config.json.dev_backup
 mapleworld_classify_cache.json
