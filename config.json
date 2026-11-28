@@ -14,7 +14,7 @@
       "icon": "sharpEyes.png",
       "cooldown": 300,
       "category": "player",
-      "subcategory": "弓箭手"
+      "subcategory": "弓箭手共通"
     },
     {
       "id": "concentrate",
@@ -22,7 +22,7 @@
       "icon": "concentrate.png",
       "cooldown": 300,
       "category": "player",
-      "subcategory": "弓箭手"
+      "subcategory": "箭神"
     },
     {
       "id": "phoenix",
@@ -30,7 +30,7 @@
       "icon": "phoenix.png",
       "cooldown": 300,
       "category": "player",
-      "subcategory": "弓箭手"
+      "subcategory": "箭神"
     },
     {
       "id": "silverHawk",
@@ -38,7 +38,7 @@
       "icon": "silverHawk.png",
       "cooldown": 300,
       "category": "player",
-      "subcategory": "弓箭手"
+      "subcategory": "神射手"
     },
     {
       "id": "curse",
@@ -46,7 +46,7 @@
       "icon": "curse.png",
       "cooldown": 45,
       "category": "player",
-      "subcategory": "盜賊"
+      "subcategory": "盜賊共通"
     },
     {
       "id": "booster",
@@ -54,7 +54,7 @@
       "icon": "booster.png",
       "cooldown": 300,
       "category": "player",
-      "subcategory": "盜賊"
+      "subcategory": "盜賊共通"
     },
     {
       "id": "luckyCharm",
@@ -62,7 +62,7 @@
       "icon": "luckyCharm.png",
       "cooldown": 300,
       "category": "player",
-      "subcategory": "盜賊"
+      "subcategory": "盜賊共通"
     },
     {
       "id": "holyFire",
@@ -70,7 +70,7 @@
       "icon": "holyFire.png",
       "cooldown": 300,
       "category": "player",
-      "subcategory": "劍士"
+      "subcategory": "黑騎士"
     },
     {
       "id": "powerCrash",
@@ -78,7 +78,7 @@
       "icon": "powerCrash.png",
       "cooldown": 300,
       "category": "player",
-      "subcategory": "劍士"
+      "subcategory": "黑騎士"
     },
     {
       "id": "rage",
@@ -86,7 +86,7 @@
       "icon": "rage.png",
       "cooldown": 300,
       "category": "player",
-      "subcategory": "劍士"
+      "subcategory": "英雄"
     },
     {
       "id": "magicCrash",
@@ -94,7 +94,7 @@
       "icon": "magicCrash.png",
       "cooldown": 300,
       "category": "player",
-      "subcategory": "劍士"
+      "subcategory": "聖騎士"
     },
     {
       "id": "threaten",
@@ -102,7 +102,7 @@
       "icon": "threaten.png",
       "cooldown": 45,
       "category": "player",
-      "subcategory": "劍士"
+      "subcategory": "聖騎士"
     },
     {
       "id": "holySymbol",
@@ -110,7 +110,7 @@
       "icon": "holySymbol.png",
       "cooldown": 300,
       "category": "player",
-      "subcategory": "法師"
+      "subcategory": "主教"
     },
     {
       "id": "resurrection",
@@ -118,7 +118,7 @@
       "icon": "resurrection.png",
       "cooldown": 600,
       "category": "player",
-      "subcategory": "法師"
+      "subcategory": "主教"
     },
     {
       "id": "mysticDoor",
@@ -126,7 +126,7 @@
       "icon": "mysticDoor.png",
       "cooldown": 180,
       "category": "player",
-      "subcategory": "法師"
+      "subcategory": "主教"
     },
     {
       "id": "炎靈地獄",
@@ -134,7 +134,7 @@
       "icon": "640323892_790011227492117_4845428350782837335_n.png",
       "cooldown": 15,
       "category": "player",
-      "subcategory": "法師"
+      "subcategory": "火毒"
     },
     {
       "id": "寒冰地獄",
@@ -142,7 +142,7 @@
       "icon": "640910595_936145672152849_3024465995160426444_n.png",
       "cooldown": 15,
       "category": "player",
-      "subcategory": "法師"
+      "subcategory": "冰雷"
     },
     {
       "id": "精神強化",
@@ -150,7 +150,7 @@
       "icon": "638528928_1316099816995258_8677447868291309463_n.png",
       "cooldown": 300,
       "category": "player",
-      "subcategory": "法師"
+      "subcategory": "法師共通"
     },
     {
       "id": "魔力無限",
@@ -158,7 +158,7 @@
       "icon": "638533623_3812309965739430_8944061941698520710_n.png",
       "cooldown": 420,
       "category": "player",
-      "subcategory": "法師"
+      "subcategory": "法師共通"
     },
     {
       "id": "holyShield",
@@ -166,7 +166,7 @@
       "icon": "0c2ad4ed-d8e5-4ca5-b0d5-bfe3f4d7e703.jpg",
       "cooldown": 75,
       "category": "player",
-      "subcategory": "法師"
+      "subcategory": "主教"
     },
     {
       "id": "法師-魔法封印",
@@ -174,7 +174,7 @@
       "icon": "法師-魔法封印.png",
       "cooldown": 20,
       "category": "player",
-      "subcategory": "法師"
+      "subcategory": "烈焰巫師"
     },
     {
       "id": "smokescreen",
@@ -182,7 +182,7 @@
       "icon": "smokescreen.png",
       "cooldown": 60,
       "category": "player",
-      "subcategory": "盜賊"
+      "subcategory": "暗影神偷"
     },
     {
       "id": "finalAttackS",
@@ -190,7 +190,7 @@
       "icon": "finalAttackS.png",
       "cooldown": 300,
       "category": "player",
-      "subcategory": "海盜"
+      "subcategory": "拳霸"
     },
     {
       "id": "targeting",
@@ -198,7 +198,7 @@
       "icon": "targeting.png",
       "cooldown": 20,
       "category": "player",
-      "subcategory": "海盜"
+      "subcategory": "槍神"
     },
     {
       "id": "章魚砲台",
@@ -206,7 +206,7 @@
       "icon": "638786490_865750903134554_3154465832580138251_n.png",
       "cooldown": 10,
       "category": "player",
-      "subcategory": "海盜"
+      "subcategory": "槍神"
     },
     {
       "id": "海盜船",
@@ -214,7 +214,7 @@
       "icon": "639728039_4179977095552643_2070940007389121938_n.png",
       "cooldown": 65,
       "category": "player",
-      "subcategory": "海盜"
+      "subcategory": "槍神"
     },
     {
       "id": "preciseCannon",
@@ -222,7 +222,7 @@
       "icon": "preciseCannon.png",
       "cooldown": 50,
       "category": "player",
-      "subcategory": "海盜"
+      "subcategory": "槍神"
     },
     {
       "id": "mindControl",
@@ -230,7 +230,7 @@
       "icon": "mindControl.png",
       "cooldown": 30,
       "category": "player",
-      "subcategory": "海盜"
+      "subcategory": "槍神"
     },
     {
       "id": "海盜-炸彈投擲",
@@ -238,7 +238,7 @@
       "icon": "海盜-炸彈投擲.png",
       "cooldown": 10,
       "category": "player",
-      "subcategory": "海盜"
+      "subcategory": "槍神"
     },
     {
       "id": "海盜-海鷗特戰隊",
@@ -246,7 +246,231 @@
       "icon": "海盜-海鷗特戰隊.png",
       "cooldown": 5,
       "category": "player",
-      "subcategory": "海盜"
+      "subcategory": "槍神"
+    },
+    {
+      "id": "共通-楓葉淨化",
+      "name": "楓葉淨化",
+      "icon": "共通-楓葉淨化.png",
+      "cooldown": 600,
+      "category": "player",
+      "subcategory": "共通"
+    },
+    {
+      "id": "英雄-鬥氣爆發",
+      "name": "鬥氣爆發",
+      "icon": "英雄-鬥氣爆發.png",
+      "cooldown": 180,
+      "category": "player",
+      "subcategory": "英雄"
+    },
+    {
+      "id": "聖騎士-聖騎士防禦",
+      "name": "聖騎士防禦",
+      "icon": "聖騎士-聖騎士防禦.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "聖騎士"
+    },
+    {
+      "id": "主教-聖靈祈禱",
+      "name": "聖靈祈禱",
+      "icon": "主教-聖靈祈禱.png",
+      "cooldown": 60,
+      "category": "player",
+      "subcategory": "主教"
+    },
+    {
+      "id": "神射手-專注弱點",
+      "name": "專注弱點",
+      "icon": "神射手-專注弱點.png",
+      "cooldown": 60,
+      "category": "player",
+      "subcategory": "神射手"
+    },
+    {
+      "id": "盜賊-忍影瞬殺",
+      "name": "忍影瞬殺",
+      "icon": "盜賊-忍影瞬殺.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "盜賊共通"
+    },
+    {
+      "id": "皇家-西格諾斯騎士",
+      "name": "西格諾斯騎士",
+      "icon": "皇家-西格諾斯騎士.png",
+      "cooldown": 900,
+      "category": "player",
+      "subcategory": "皇家共通"
+    },
+    {
+      "id": "聖魂劍士-快速之劍",
+      "name": "快速之劍",
+      "icon": "聖魂劍士-快速之劍.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "聖魂劍士"
+    },
+    {
+      "id": "聖魂劍士-靈魂鬥氣",
+      "name": "靈魂鬥氣",
+      "icon": "聖魂劍士-靈魂鬥氣.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "聖魂劍士"
+    },
+    {
+      "id": "聖魂劍士-靈魂屬性",
+      "name": "靈魂屬性",
+      "icon": "聖魂劍士-靈魂屬性.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "聖魂劍士"
+    },
+    {
+      "id": "聖魂劍士-格擋",
+      "name": "格擋",
+      "icon": "聖魂劍士-格擋.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "聖魂劍士"
+    },
+    {
+      "id": "聖魂劍士-魂之劍",
+      "name": "魂之劍",
+      "icon": "聖魂劍士-魂之劍.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "聖魂劍士"
+    },
+    {
+      "id": "烈焰巫師-極速詠唱",
+      "name": "極速詠唱",
+      "icon": "烈焰巫師-極速詠唱.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "烈焰巫師"
+    },
+    {
+      "id": "烈焰巫師-自然力重置",
+      "name": "自然力重置",
+      "icon": "烈焰巫師-自然力重置.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "烈焰巫師"
+    },
+    {
+      "id": "烈焰巫師-魔力激發",
+      "name": "魔力激發",
+      "icon": "烈焰巫師-魔力激發.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "烈焰巫師"
+    },
+    {
+      "id": "烈焰巫師-火之書",
+      "name": "火之書",
+      "icon": "烈焰巫師-火之書.png",
+      "cooldown": 420,
+      "category": "player",
+      "subcategory": "烈焰巫師"
+    },
+    {
+      "id": "烈焰巫師-烈焰水靈",
+      "name": "烈焰水靈",
+      "icon": "烈焰巫師-烈焰水靈.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "烈焰巫師"
+    },
+    {
+      "id": "破風使者-快速之箭",
+      "name": "快速之箭",
+      "icon": "破風使者-快速之箭.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "破風使者"
+    },
+    {
+      "id": "破風使者-無形之箭",
+      "name": "無形之箭",
+      "icon": "破風使者-無形之箭.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "破風使者"
+    },
+    {
+      "id": "破風使者-阿爾法",
+      "name": "阿爾法",
+      "icon": "破風使者-阿爾法.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "破風使者"
+    },
+    {
+      "id": "破風使者-進階暴風",
+      "name": "進階暴風",
+      "icon": "破風使者-進階暴風.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "破風使者"
+    },
+    {
+      "id": "破風使者-風之祈禱",
+      "name": "風之祈禱",
+      "icon": "破風使者-風之祈禱.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "破風使者"
+    },
+    {
+      "id": "暗夜行者-極速暗殺",
+      "name": "極速暗殺",
+      "icon": "暗夜行者-極速暗殺.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "暗夜行者"
+    },
+    {
+      "id": "暗夜行者-速度激發",
+      "name": "速度激發",
+      "icon": "暗夜行者-速度激發.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "暗夜行者"
+    },
+    {
+      "id": "暗夜行者-進階黑暗雷鳥",
+      "name": "進階黑暗雷鳥",
+      "icon": "暗夜行者-進階黑暗雷鳥.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "暗夜行者"
+    },
+    {
+      "id": "閃雷悍將-雷鳴",
+      "name": "雷鳴",
+      "icon": "閃雷悍將-雷鳴.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "閃雷悍將"
+    },
+    {
+      "id": "閃雷悍將-閃光擊",
+      "name": "閃光擊",
+      "icon": "閃雷悍將-閃光擊.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "閃雷悍將"
+    },
+    {
+      "id": "閃雷悍將-雷霆意志",
+      "name": "雷霆意志",
+      "icon": "閃雷悍將-雷霆意志.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "閃雷悍將"
     },
     {
       "id": "20130907185517a4d-普通拉圖斯",

@@ -263,6 +263,32 @@ def test_load_from_profile_clears_stale_hotkeys_on_unrelated_skills():
     assert svc._skill_loader.get_skill("b")["hotkey"] == ""
 
 
+def test_collapsed_groups_survive_reserialize():
+    """載入含 collapsed_groups 的 profile → 改其他設定 → serialize 仍保留（auto-save 不丟）"""
+    svc = _make_service()
+    svc.load_from_profile({"collapsed_groups": {"player:主教": False}})
+    svc.set_permanent("a", True)
+    out = svc.serialize_to_dict()
+    assert out["collapsed_groups"] == {"player:主教": False}
+
+
+def test_collapsed_groups_sanitized_on_load():
+    """非 dict / 非 bool 值在載入時被丟棄"""
+    svc = _make_service()
+    svc.load_from_profile({"collapsed_groups": {"player:主教": "yes", "player:英雄": True}})
+    assert svc.get_collapsed_groups() == {"player:英雄": True}
+    svc.load_from_profile({"collapsed_groups": ["player:主教"]})
+    assert svc.get_collapsed_groups() == {}
+
+
+def test_set_group_collapsed_and_reset():
+    svc = _make_service()
+    svc.set_group_collapsed("player:主教", True)
+    assert svc.get_collapsed_groups() == {"player:主教": True}
+    svc.reset_all_to_defaults()
+    assert svc.get_collapsed_groups() == {}
+
+
 def test_reset_all_to_defaults():
     svc = _make_service()
     svc.set_hotkey("a", "F1")

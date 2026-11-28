@@ -11,7 +11,9 @@ from unittest.mock import MagicMock, patch
 
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from src.ui_v2.dialogs.profile_manager_dialog_v2 import ProfileManagerDialogV2
+from src.ui_v2.dialogs.profile_manager_dialog_v2 import (
+    ProfileManagerDialogV2, NewProfileDialogV2, NO_TEMPLATE_LABEL,
+)
 from src.ui_v2.pages.skill_page_v2 import SkillPageV2
 from src.ui.app_core import AppCoreMixin
 
@@ -63,12 +65,43 @@ def test_create_button_calls_app():
     app_ctx = _build_app()
     app_ctx.create_profile.return_value = True
     dlg = ProfileManagerDialogV2(None, app_ctx)
-    with patch.object(__import__("PySide6.QtWidgets", fromlist=["QInputDialog"]).QInputDialog,
-                      "getText", return_value=("NewName", True)):
+
+    def _fake_exec(self, name="NewName", template="主教"):
+        self.name, self.template = name, template
+        return True
+    with patch.object(NewProfileDialogV2, "exec", _fake_exec):
         dlg._on_create()
     check("create_profile called", app_ctx.create_profile.call_count, 1)
     check("called with NewName",
           app_ctx.create_profile.call_args[0][0], "NewName")
+    check("called with template=主教",
+          app_ctx.create_profile.call_args.kwargs.get("template"), "主教")
+
+    # 取消 → 不呼叫
+    app_ctx.create_profile.reset_mock()
+    with patch.object(NewProfileDialogV2, "exec", lambda self: False):
+        dlg._on_create()
+    check("cancel: create_profile NOT called", app_ctx.create_profile.call_count, 0)
+
+
+def test_new_profile_dialog_fields():
+    print("[test_new_profile_dialog_fields]")
+    d = NewProfileDialogV2(None)
+    check("first combo item is no-template", d._template_combo.itemText(0), NO_TEMPLATE_LABEL)
+    check("first combo data is None", d._template_combo.itemData(0), None)
+    # 空名稱不 accept
+    d._on_accept()
+    check("empty name: not accepted", d.result(), 0)
+    check("empty name: name stays ''", d.name, "")
+    d._name_edit.setText("  主教練功 ")
+    d._template_combo.setCurrentText("主教")
+    d._on_accept()
+    check("name stripped", d.name, "主教練功")
+    check("template picked", d.template, "主教")
+    d2 = NewProfileDialogV2(None)
+    d2._name_edit.setText("X")
+    d2._on_accept()
+    check("no template -> None", d2.template, None)
 
 
 def test_duplicate_requires_selection():
@@ -114,6 +147,65 @@ def test_mixin_delete_current_returns_false():
           ctx.config_manager.delete_profile.call_count, 0)
 
 
+def _template_ctx():
+    """最小 AppCoreMixin stub：3 個玩家分組 + 1 個 boss 技能"""
+    skills = {
+        "mapleWarrior": {"category": "player", "subcategory": "共通"},
+        "holySymbol":   {"category": "player", "subcategory": "主教"},
+        "rage":         {"category": "player", "subcategory": "英雄"},
+        "boss1":        {"category": "boss",   "subcategory": "拉圖斯"},
+    }
+
+    class Ctx(AppCoreMixin):
+        def __init__(self):
+            self.current_profile_name = "預設配置"
+            self.config_manager = MagicMock()
+            self.config_manager.list_profiles.return_value = ["預設配置"]
+            self.config_manager.save_profile.return_value = True
+            self.toast = MagicMock()
+            sm = MagicMock()
+            sm.get_all_skills.return_value = skills
+            cats: dict[str, dict[str, list[str]]] = {}
+            for sid, m in skills.items():
+                cats.setdefault(m["category"], {}).setdefault(m["subcategory"], []).append(sid)
+            sm.get_categories.side_effect = lambda c: cats.get(c, {})
+            self.skill_manager = sm
+    return Ctx()
+
+
+def test_mixin_create_with_template():
+    print("[test_mixin_create_with_template]")
+    ctx = _template_ctx()
+    ok = ctx.create_profile("主教練功", template="主教")
+    check("template create returns True", ok, True)
+    saved = ctx.config_manager.save_profile.call_args[0][1]
+    cg = saved["collapsed_groups"]
+    check("主教 expanded", cg.get("player:主教"), False)
+    check("共通 expanded", cg.get("player:共通"), False)
+    check("英雄 collapsed", cg.get("player:英雄"), True)
+    check("holySymbol permanent", saved["permanent"]["holySymbol"], True)
+    check("holySymbol alert", saved["alert_enabled"]["holySymbol"], True)
+    check("rage not permanent", saved["permanent"]["rage"], False)
+    check("boss alert stays False", saved["alert_enabled"]["boss1"], False)
+
+
+def test_mixin_create_without_template():
+    print("[test_mixin_create_without_template]")
+    ctx = _template_ctx()
+    ctx.create_profile("空白")
+    saved = ctx.config_manager.save_profile.call_args[0][1]
+    check("no template: collapsed_groups empty", saved["collapsed_groups"], {})
+    check("no template: nothing permanent", any(saved["permanent"].values()), False)
+
+
+def test_mixin_create_unknown_template():
+    print("[test_mixin_create_unknown_template]")
+    ctx = _template_ctx()
+    ok = ctx.create_profile("X", template="不存在")
+    check("unknown template returns False", ok, False)
+    check("unknown template: not saved", ctx.config_manager.save_profile.call_count, 0)
+
+
 # ════════════════════════════════════════════════════════════
 # SkillPage refresh test
 # ════════════════════════════════════════════════════════════
@@ -151,6 +243,10 @@ def main():
     QApplication.instance() or QApplication(sys.argv)
     test_dialog_renders_current_marked()
     test_create_button_calls_app()
+    test_new_profile_dialog_fields()
+    test_mixin_create_with_template()
+    test_mixin_create_without_template()
+    test_mixin_create_unknown_template()
     test_duplicate_requires_selection()
     test_delete_with_confirm_calls_app()
     test_mixin_delete_current_returns_false()

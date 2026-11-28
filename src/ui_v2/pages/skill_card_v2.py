@@ -15,7 +15,7 @@ from __future__ import annotations
 from PySide6.QtWidgets import (
     QWidget, QFrame, QHBoxLayout, QVBoxLayout, QLabel, QPushButton, QCheckBox,
 )
-from PySide6.QtCore import Qt, QPoint
+from PySide6.QtCore import Qt, QPoint, QTimer
 from PySide6.QtGui import QPainter, QColor, QPen, QPolygon
 
 from src.ui_v2.theme_v2 import V2Theme as T
@@ -288,9 +288,18 @@ def _accent_check(label: str, color: str, tooltip: str = "") -> QCheckBox:
 # ════════════════════════════════════════════════════════════
 
 class SkillIconBadge(QFrame):
-    """accent 色塊 + 中央技能圖片（QPixmap）"""
-    def __init__(self, pixmap, accent: str, size: int = 44, parent=None):
+    """accent 色塊 + 中央技能圖片（QPixmap）
+
+    on_click 給定時可點擊（手指游標），左鍵呼叫 on_click()。
+    """
+    def __init__(self, pixmap, accent: str, size: int = 44, parent=None,
+                 on_click=None, tooltip: str = ""):
         super().__init__(parent)
+        self._on_click = on_click
+        if on_click is not None:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+        if tooltip:
+            self.setToolTip(tooltip)
         self.setFixedSize(size, size)
         self.setStyleSheet(
             f"QFrame {{ background: {T.alpha(accent, 38)};"
@@ -307,6 +316,14 @@ class SkillIconBadge(QFrame):
                 Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation,
             ))
+
+
+    def mousePressEvent(self, e):  # noqa: N802
+        if self._on_click is not None and e.button() == Qt.MouseButton.LeftButton:
+            self._on_click()
+            e.accept()
+            return
+        super().mousePressEvent(e)
 
 
 # ════════════════════════════════════════════════════════════
@@ -364,7 +381,11 @@ class SkillCardV2(QFrame):
         left = QHBoxLayout()
         left.setSpacing(T.S_SM)
         left.setContentsMargins(0, 0, 0, 0)
-        left.addWidget(SkillIconBadge(pixmap, self._accent, ICON_SIZE))
+        left.addWidget(SkillIconBadge(
+            pixmap, self._accent, ICON_SIZE,
+            on_click=self._on_trigger,
+            tooltip="點擊開始倒數（同按快捷鍵；倒數中再點會關閉，常駐／循環則重新計時）",
+        ))
         name_lbl = T.make_label(
             self._meta.get("name", ""), T.FONT_BODY, color_override=T.TEXT_HI
         )
@@ -410,9 +431,12 @@ class SkillCardV2(QFrame):
         # row 3：常 循 提 + 提前秒數
         r3 = QHBoxLayout()
         r3.setSpacing(10); r3.setContentsMargins(0, 0, 0, 0)
-        self._cb_perm  = _accent_check("常", T.YELLOW, "常駐")
-        self._cb_loop  = _accent_check("循", T.GREEN,  "循環")
-        self._cb_alert = _accent_check("提", T.ORANGE, "提前提示")
+        self._cb_perm  = _accent_check(
+            "常", T.YELLOW, "常駐：倒數小窗固定顯示不關閉，按快捷鍵重新計時")
+        self._cb_loop  = _accent_check(
+            "循", T.GREEN, "循環：倒數歸零後自動重新開始倒數（小窗同樣常駐顯示）")
+        self._cb_alert = _accent_check(
+            "提", T.ORANGE, "提前提示：剩右側秒數時邊框閃爍並播放提示音")
         self._cb_perm.stateChanged.connect(
             lambda: self.app.update_skill_setting_exclusive(
                 self.skill_id, "permanent", self._cb_perm))
@@ -548,6 +572,24 @@ class SkillCardV2(QFrame):
         finally:
             cb.blockSignals(False)
 
+    HIGHLIGHT_MS = 1500
+
+    def flash_highlight(self):
+        """短暫以 accent 外框高亮卡片（按鍵橫軸跳轉用），HIGHLIGHT_MS 後還原"""
+        self.setStyleSheet(
+            f"QFrame#skill_card {{ background: {T.mix_hex(T.BG_ELEVATED, self._accent, 0.22)};"
+            f" border: 2px solid {self._accent}; border-radius: {T.R_MD}px; }}"
+        )
+        QTimer.singleShot(self.HIGHLIGHT_MS, self._clear_highlight)
+
+    def _clear_highlight(self):
+        try:
+            self._bg_has_hotkey = None          # 讓 _apply_card_bg 不被 short-circuit
+            meta = self.app.skill_manager.get_skill(self.skill_id) or self._meta
+            self._apply_card_bg(bool(meta.get("hotkey")))
+        except RuntimeError:
+            pass                                # 卡片已在 rebuild 中刪除
+
     def _apply_card_bg(self, has_hotkey: bool):
         """依「是否已設熱鍵」切換卡片背景：已設用 accent 微染、未設保持原樣
 
@@ -572,6 +614,12 @@ class SkillCardV2(QFrame):
     # --------------------------------------------------
     # Callbacks（全部委派 App 方法）
     # --------------------------------------------------
+    def _on_trigger(self):
+        """點技能圖示：開始一次倒數（與按快捷鍵相同，走 window_manager 既有 API）"""
+        wm = getattr(self.app, "window_manager", None)
+        if wm is not None:
+            wm.trigger_skill(self.skill_id)
+
     def _on_edit_cooldown(self):
         self.app.edit_cooldown(self.skill_id)
 

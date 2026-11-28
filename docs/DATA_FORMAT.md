@@ -25,12 +25,19 @@ id, name, icon, cooldown, category, subcategory
 ```
 hotkeys, permanent, loop, alert_enabled,
 cooldown_overrides, alert_seconds_overrides,
-sound_overrides, alert_sound_overrides
+sound_overrides, alert_sound_overrides,
+collapsed_groups
 ```
 
 > `sound_overrides` / `alert_sound_overrides` 的值為三態：缺鍵或 `""` = 使用預設
 > （所有技能預設為念出名稱的 TTS 語音，無對應 TTS 時 fallback 全域聲音）；
 > 實際檔名 = 指定音效；保留字 `"__mute__"`（`MUTE_SENTINEL`）= 靜音（該技能此類音效永不播放）。
+
+> `collapsed_groups`：技能頁分組折疊狀態，`{ "<category>:<subcategory>": true/false }`（`true` = 折疊），
+> 例 `"player:主教": false`。缺鍵（或整個欄位不存在）時套 `src/domain/job_groups.py` 的預設規則：
+> BOSS／道具分組展開；玩家「共通」展開；玩家分組內有任一技能已設快捷鍵／常駐／循環則展開；其餘玩家分組折疊。
+> 使用者點分組標題後即寫入明確值。新增配置選職業範本時，會寫入每個玩家分組的明確值（範本分組展開、其餘折疊）。
+> 非 bool 的值在載入時丟棄（視同缺鍵）。
 
 ---
 
@@ -90,7 +97,8 @@ sound_overrides, alert_sound_overrides
   "cooldown_overrides": {},
   "alert_seconds_overrides": {},
   "sound_overrides": {},
-  "alert_sound_overrides": {}
+  "alert_sound_overrides": {},
+  "collapsed_groups": {}
 }
 ```
 
