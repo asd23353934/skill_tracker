@@ -714,9 +714,57 @@
     },
     {
       "id": "阿卡伊農-白蛇詛咒",
-      "name": "白蛇詛咒",
+      "name": "白蛇",
       "icon": "阿卡伊農-白蛇詛咒.png",
+      "cooldown": 150,
+      "category": "boss",
+      "subcategory": "阿卡伊農"
+    },
+    {
+      "id": "阿卡伊農-不死",
+      "name": "不死",
+      "icon": "阿卡伊農-不死.png",
+      "cooldown": 120,
+      "category": "boss",
+      "subcategory": "阿卡伊農"
+    },
+    {
+      "id": "阿卡伊農-火盆",
+      "name": "火盆",
+      "icon": "阿卡伊農-火盆.png",
+      "cooldown": 110,
+      "category": "boss",
+      "subcategory": "阿卡伊農"
+    },
+    {
+      "id": "阿卡伊農-藍球",
+      "name": "藍球",
+      "icon": "阿卡伊農-藍球.png",
       "cooldown": 40,
+      "category": "boss",
+      "subcategory": "阿卡伊農"
+    },
+    {
+      "id": "阿卡伊農-閃電",
+      "name": "閃電",
+      "icon": "阿卡伊農-閃電.png",
+      "cooldown": 30,
+      "category": "boss",
+      "subcategory": "阿卡伊農"
+    },
+    {
+      "id": "阿卡伊農-反盾",
+      "name": "反盾",
+      "icon": "20130907185517a4d.png",
+      "cooldown": 110,
+      "category": "boss",
+      "subcategory": "阿卡伊農"
+    },
+    {
+      "id": "阿卡伊農-召喚小怪",
+      "name": "召喚小怪",
+      "icon": "阿卡伊農-召喚小怪.png",
+      "cooldown": 180,
       "category": "boss",
       "subcategory": "阿卡伊農"
     }
