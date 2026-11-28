@@ -7,6 +7,7 @@
 分組折疊：
 - 初始狀態讀 app.is_group_collapsed(category, subcategory)
 - 點分組標題切換，寫回 app.set_group_collapsed（持久化到當前 profile）
+- 欄位標題列「全部展開 / 全部收合」（分組 ≥ 2 才顯示；篩選中停用）同樣持久化
 - 折疊只隱藏卡片；卡片照常建立並註冊到 app.skill_card_widgets，
   快捷鍵觸發與 refresh_card 不受影響
 
@@ -23,9 +24,10 @@ from PySide6.QtWidgets import (
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt, Signal, QTimer
+from PySide6.QtGui import QIcon
 
 from src.ui_v2.theme_v2 import V2Theme as T
-from src.ui_v2.components import Card, IconBadge, StatusChip
+from src.ui_v2.components import Card, IconBadge, StatusChip, icon_button
 from src.ui_v2.lucide import lucide_pixmap
 from src.ui_v2.pages.skill_card_v2 import SkillCardV2
 
@@ -134,6 +136,26 @@ class SkillColumnV2(Card):
         head.addWidget(IconBadge(glyph, accent, 28))
         head.addWidget(T.make_label(title, T.FONT_CARD_TITLE))
         head.addStretch()
+        # 全部展開 / 全部收合（只有 ≥ 2 個分組才有意義）
+        self._bulk_buttons: list = []
+        if len(sections) >= 2:
+            for icon, tip, collapsed in (
+                ("chevrons-up-down", "全部展開", False),
+                ("chevrons-down-up", "全部收合", True),
+            ):
+                btn = icon_button(icon, tip, size=22)
+                # 停用（篩選中）時圖示轉淡，否則看不出無法點
+                qicon = btn.icon()
+                qicon.addPixmap(
+                    lucide_pixmap(icon, T.TEXT_MUTED,btn.iconSize().width(), stroke=1.8),
+                    QIcon.Mode.Disabled,
+                )
+                btn.setIcon(qicon)
+                btn.setProperty("base_tip", tip)
+                btn.clicked.connect(
+                    lambda _c=False, v=collapsed: self.set_all_collapsed(v))
+                head.addWidget(btn)
+                self._bulk_buttons.append(btn)
         self._status_chip = StatusChip(f"{hk_total}/{total}", accent)
         self._status_chip.setToolTip("已設快捷鍵 / 技能總數")
         head.addWidget(self._status_chip)
@@ -213,6 +235,21 @@ class SkillColumnV2(Card):
         if callable(fn):
             fn(self.category, group.name, group.collapsed)
 
+    def set_all_collapsed(self, collapsed: bool):
+        """整欄分組全部展開 / 收合並寫回 profile（篩選中不動作）
+
+        只對狀態有變的分組呼叫 set_group_collapsed，避免無謂的 profile 存檔。
+        """
+        if self._filter is not None:
+            return
+        fn = getattr(self.app, "set_group_collapsed", None)
+        for g in self._groups:
+            changed = g.collapsed != collapsed
+            g.collapsed = g.shown_collapsed = collapsed
+            self._render_group(g)
+            if changed and callable(fn):
+                fn(self.category, g.name, collapsed)
+
     # --------------------------------------------------
     # 篩選 / 跳轉
     # --------------------------------------------------
@@ -225,6 +262,11 @@ class SkillColumnV2(Card):
         for g in self._groups:
             g.shown_collapsed = g.collapsed if predicate is None else False
             self._render_group(g)
+        # 篩選中畫面是暫時展開，批次收合會與持久狀態對不上 → 先停用
+        for btn in self._bulk_buttons:
+            btn.setEnabled(predicate is None)
+            tip = btn.property("base_tip")
+            btn.setToolTip(tip if predicate is None else f"{tip}（篩選中無法使用）")
         any_match = predicate is None or any(
             predicate(sid) for sid in self.cards)
         self._empty_hint.setVisible(not any_match)
