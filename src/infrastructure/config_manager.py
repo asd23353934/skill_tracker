@@ -75,6 +75,7 @@ class ConfigManager:
         "messages":             [],                    # 複製訊息頁：使用者存的訊息（新的在前）
         "countdown_urgent_color":     True,            # 倒數小窗最後階段文字警示色
         "skill_window_click_through": False,           # 倒數小窗滑鼠穿透（按住 Ctrl+Shift 暫時解除）
+        "last_seen_version":    "",                    # 看過「這次更新」的版本；"" = 全新安裝
         "current_profile":      "預設配置",
     }
 
@@ -398,6 +399,22 @@ class ConfigManager:
 
     def set_command_hotkey_overlay_enabled(self, enabled: bool) -> None:
         self.set_settings('command_hotkey_overlay_enabled', bool(enabled))
+        self.save()
+
+    # ── 更新後「這次更新」提示（settings.last_seen_version）────────
+
+    def get_last_seen_version(self) -> str | None:
+        """最後看過「這次更新」的版本號
+
+        Returns:
+            版本字串；"" = 全新安裝（沒有上一版可比，不跳提示）；
+            None = 設定檔沒有這個 key（從加入此功能前的版本升上來）
+        """
+        value = self.get_settings('last_seen_version')
+        return value if isinstance(value, str) else None
+
+    def set_last_seen_version(self, ver: str) -> None:
+        self.set_settings('last_seen_version', str(ver))
         self.save()
 
     # ── 複製訊息頁（settings.messages）────────────────────────

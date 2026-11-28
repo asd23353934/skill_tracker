@@ -74,6 +74,7 @@ collapsed_groups
   - `countdown_urgent_color`：倒數小窗「最後階段文字變色」（bool，預設 `true`）。計時中剩餘秒數 ≤ 該小窗的提前提示秒數（技能為 per-skill override 或全域 `alert_before_seconds`，怪物為 `alert_before`）時倒數文字轉黃，最後 3 秒轉紅；不看該技能是否開啟提前提示。由全域設定對話框切換，`apply_settings` 即時套用到存活小窗。
   - `skill_window_click_through`：倒數小窗「滑鼠穿透」（bool，預設 `false`）。開啟後所有技能／怪物小窗不攔截滑鼠，點擊落到底下的遊戲；同時按住 Ctrl+Shift 時暫時恢復可互動（拖曳／重置／關閉），放開後恢復穿透（拖曳中放開會等拖曳結束）。由全域設定對話框切換，`apply_settings` 即時套用、不重建小窗。
   - 以上兩個 key 舊版設定檔沒有時一律用 `DEFAULT_USER_SETTINGS` 的預設值。
+  - `last_seen_version`：使用者最後看過「這次更新」的版本號（str）。啟動時與 `version.VERSION` 比對，較舊就自動開一次「這次更新」（列出兩者之間的版本），開窗前先寫回目前版本。三態：`""` = 全新安裝（`DEFAULT_USER_SETTINGS` 的值，不跳）；缺 key = 從加入此功能前的版本升上來（只列目前版本）；版本字串 = 正常比對。讀寫走 `ConfigManager.get_last_seen_version` / `set_last_seen_version`。
 - `monsters` / `overlays`：各自的狀態完整存於此，不拆到 profiles
 
 ## config_user.json（user 可變區實際儲存位置）
