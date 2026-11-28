@@ -20,7 +20,7 @@
       "id": "concentrate",
       "name": "念力集中",
       "icon": "concentrate.png",
-      "cooldown": 360,
+      "cooldown": 300,
       "category": "player",
       "subcategory": "弓箭手"
     },
@@ -116,7 +116,7 @@
       "id": "resurrection",
       "name": "復甦之光",
       "icon": "resurrection.png",
-      "cooldown": 15,
+      "cooldown": 600,
       "category": "player",
       "subcategory": "法師"
     },
@@ -156,7 +156,7 @@
       "id": "魔力無限",
       "name": "魔力無限",
       "icon": "638533623_3812309965739430_8944061941698520710_n.png",
-      "cooldown": 423,
+      "cooldown": 420,
       "category": "player",
       "subcategory": "法師"
     },
@@ -164,7 +164,7 @@
       "id": "holyShield",
       "name": "神聖護鎧",
       "icon": "0c2ad4ed-d8e5-4ca5-b0d5-bfe3f4d7e703.jpg",
-      "cooldown": 120,
+      "cooldown": 75,
       "category": "player",
       "subcategory": "法師"
     },
@@ -172,7 +172,7 @@
       "id": "法師-魔法封印",
       "name": "魔法封印",
       "icon": "法師-魔法封印.png",
-      "cooldown": 18,
+      "cooldown": 20,
       "category": "player",
       "subcategory": "法師"
     },
@@ -212,7 +212,7 @@
       "id": "海盜船",
       "name": "海盜船",
       "icon": "639728039_4179977095552643_2070940007389121938_n.png",
-      "cooldown": 300,
+      "cooldown": 65,
       "category": "player",
       "subcategory": "海盜"
     },
@@ -452,7 +452,7 @@
       "id": "艾畢奈亞-月牙天沖",
       "name": "月牙天沖",
       "icon": "艾畢奈亞-月牙天沖.png",
-      "cooldown": 75,
+      "cooldown": 70,
       "category": "boss",
       "subcategory": "艾畢奈亞"
     },
@@ -460,9 +460,41 @@
       "id": "艾畢奈亞-瞬移",
       "name": "瞬移",
       "icon": "艾畢奈亞-瞬移.png",
-      "cooldown": 50,
+      "cooldown": 40,
       "category": "boss",
       "subcategory": "艾畢奈亞"
+    },
+    {
+      "id": "艾畢奈亞-雪崩",
+      "name": "雪崩",
+      "icon": "艾畢奈亞-雪崩.png",
+      "cooldown": 60,
+      "category": "boss",
+      "subcategory": "艾畢奈亞"
+    },
+    {
+      "id": "艾畢奈亞-火堆成長",
+      "name": "火堆成長",
+      "icon": "艾畢奈亞-火堆成長.png",
+      "cooldown": 30,
+      "category": "boss",
+      "subcategory": "艾畢奈亞"
+    },
+    {
+      "id": "阿卡伊農-魅惑",
+      "name": "魅惑",
+      "icon": "阿卡伊農-魅惑.png",
+      "cooldown": 90,
+      "category": "boss",
+      "subcategory": "阿卡伊農"
+    },
+    {
+      "id": "阿卡伊農-白蛇詛咒",
+      "name": "白蛇詛咒",
+      "icon": "阿卡伊農-白蛇詛咒.png",
+      "cooldown": 40,
+      "category": "boss",
+      "subcategory": "阿卡伊農"
     }
   ],
   "items": [
