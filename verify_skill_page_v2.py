@@ -10,6 +10,7 @@ SkillPageV2 / SkillCardV2 單元驗證腳本
 - card.refresh() 同步顯示且不再觸發 stateChanged
 - SkillPageV2 rebuild 後 app.cooldown_buttons[id] 指向新卡片
 - 頁首三顆 chip 確認後觸發 app.toggle_all(key)；取消不觸發
+- 使用說明對話框（內容完整、建立時不誤開頂層視窗）
 - 分組折疊 / 全部展開收合 / 搜尋 / 只看已設定 / 按鍵橫軸跳轉 / 點圖示試倒數 / checkbox tooltip
 """
 
@@ -460,6 +461,42 @@ def test_icon_click_and_tooltips():
     card.deleteLater()
 
 
+def test_help_dialog():
+    print("[test_help_dialog]")
+    from PySide6.QtCore import QEvent, QObject
+    from PySide6.QtWidgets import QWidget
+    from src.ui_v2.dialogs.skill_help_dialog_v2 import (
+        HELP_SECTIONS, STEPS, SkillHelpDialogV2, _HelpRow, _StepCard,
+    )
+
+    class _Spy(QObject):
+        """建立期間被 show 出來的頂層視窗（無 parent 子元件誤開會被抓到）"""
+        def __init__(self):
+            super().__init__()
+            self.shown = []
+
+        def eventFilter(self, obj, event):  # noqa: N802
+            if (event.type() == QEvent.Type.Show and isinstance(obj, QWidget)
+                    and obj.isWindow()):
+                self.shown.append(type(obj).__name__)
+            return False
+
+    app, _ = _build_fixture_app()
+    page = SkillPageV2(parent=None, app=app)
+    spy = _Spy()
+    QApplication.instance().installEventFilter(spy)
+    dlg = page._show_help()
+    QApplication.instance().removeEventFilter(spy)
+    check("help: opens SkillHelpDialogV2", isinstance(dlg, SkillHelpDialogV2), True)
+    check("help: only the dialog itself shown", spy.shown, ["SkillHelpDialogV2"])
+    check("help: step cards", len(dlg.findChildren(_StepCard)), len(STEPS))
+    check("help: rows = all items",
+          len(dlg.findChildren(_HelpRow)), sum(len(items) for _, items in HELP_SECTIONS))
+    check("help: non-modal", dlg.isModal(), False)
+    dlg.close()
+    page.deleteLater()
+
+
 def test_unregister_cleans_dicts():
     print("[test_unregister_cleans_dicts]")
     app, skills = _build_fixture_app()
@@ -523,6 +560,7 @@ def main():
     test_search_and_only_configured()
     test_hotkey_bar_jump()
     test_icon_click_and_tooltips()
+    test_help_dialog()
     test_unregister_cleans_dicts()
     test_skill_page_self_registers()
     test_profile_selector()
