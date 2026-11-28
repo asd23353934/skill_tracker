@@ -10,7 +10,7 @@ SkillPageV2 / SkillCardV2 單元驗證腳本
 - card.refresh() 同步顯示且不再觸發 stateChanged
 - SkillPageV2 rebuild 後 app.cooldown_buttons[id] 指向新卡片
 - 頁首三顆 chip 確認後觸發 app.toggle_all(key)；取消不觸發
-- 分組折疊 / 搜尋 / 只看已設定 / 按鍵橫軸跳轉 / 點圖示試倒數 / checkbox tooltip
+- 分組折疊 / 全部展開收合 / 搜尋 / 只看已設定 / 按鍵橫軸跳轉 / 點圖示試倒數 / checkbox tooltip
 """
 
 from __future__ import annotations
@@ -339,6 +339,49 @@ def test_group_collapse():
     page.deleteLater()
 
 
+def test_bulk_collapse_buttons():
+    print("[test_bulk_collapse_buttons]")
+    app, _ = _build_fixture_app()
+    app.is_group_collapsed.side_effect = lambda cat, sub: (cat, sub) == ("player", "主教")
+    page = SkillPageV2(parent=None, app=app)
+    page.rebuild()
+    player, boss, item = page._columns
+
+    check("bulk: player has 2 buttons", len(player._bulk_buttons), 2)
+    check("bulk: boss has 2 buttons", len(boss._bulk_buttons), 2)
+    check("bulk: item (1 group) has none", len(item._bulk_buttons), 0)
+    expand_btn, collapse_btn = player._bulk_buttons
+    check("bulk: tooltips", (expand_btn.toolTip(), collapse_btn.toolTip()),
+          ("全部展開", "全部收合"))
+
+    # 全部收合：只有狀態變動的弓箭手寫回
+    collapse_btn.click()
+    check("bulk collapse: all player cards hidden", _visible_ids(player), [])
+    check("bulk collapse: only changed group persisted",
+          [c.args for c in app.set_group_collapsed.call_args_list],
+          [("player", "弓箭手", True)])
+
+    app.set_group_collapsed.reset_mock()
+    expand_btn.click()
+    check("bulk expand: all player cards shown", _visible_ids(player),
+          ["archer_shot", "bishop_bless", "bishop_heal"])
+    check("bulk expand: both groups persisted",
+          sorted(c.args for c in app.set_group_collapsed.call_args_list),
+          [("player", "主教", False), ("player", "弓箭手", False)])
+    grp = {g.name: g for g in player._groups}
+    check("bulk expand: chevron state in sync", grp["主教"].shown_collapsed, False)
+
+    # 篩選中停用，清除後恢復
+    app.set_group_collapsed.reset_mock()
+    page._search.setText("祝")
+    check("bulk: disabled while filtering", expand_btn.isEnabled(), False)
+    player.set_all_collapsed(True)            # 直接呼叫也不動作
+    check("bulk: no-op while filtering", app.set_group_collapsed.call_count, 0)
+    page._search.setText("")
+    check("bulk: re-enabled after clear", collapse_btn.isEnabled(), True)
+    page.deleteLater()
+
+
 def _visible_ids(col):
     return sorted(sid for sid, c in col.cards.items() if not c.isHidden())
 
@@ -476,6 +519,7 @@ def main():
     test_rebuild_reregisters_widgets()
     test_header_chips_call_toggle_all()
     test_group_collapse()
+    test_bulk_collapse_buttons()
     test_search_and_only_configured()
     test_hotkey_bar_jump()
     test_icon_click_and_tooltips()
