@@ -126,6 +126,8 @@ class PreviewWindow(QMainWindow):
         QTimer.singleShot(500, self._check_update_failure_marker)
         # 啟動 1 秒後背景檢查 GitHub Release（與 V1 等價）
         self._schedule_update_check()
+        # 更新後第一次啟動：自動開一次「這次更新」
+        QTimer.singleShot(800, self._maybe_show_whats_new)
 
     def _build(self):
         # 主背景：紫色漸層
@@ -219,6 +221,32 @@ class PreviewWindow(QMainWindow):
             toast = getattr(self.app_ctx, "toast", None)
             if toast is not None:
                 toast.show(f"更新日記無法開啟：{type(e).__name__}", "error")
+
+    def _maybe_show_whats_new(self):
+        """版本號比上次看過的新 → 開「這次更新」（非 modal，不擋操作）
+
+        先記錄已看過再開窗：就算對話框出錯，也不會變成每次啟動都跳。
+        """
+        try:
+            from src.ui_v2.dialogs.changelog_dialog_v2 import (
+                parse_changelog, versions_to_announce,
+            )
+            import version
+            cm = self.app_ctx.config_manager
+            current = version.get_version()
+            last_seen = cm.get_last_seen_version()
+            if last_seen == current:
+                return
+            entries = versions_to_announce(
+                last_seen, current, parse_changelog(version.get_changelog()))
+            cm.set_last_seen_version(current)
+            if entries:
+                dlg = ChangelogDialogV2(self, entries=entries,
+                                        on_view_all=self._open_changelog)
+                dlg.show()
+                dlg.raise_()
+        except Exception as e:
+            print(f"[v2-whats-new] {type(e).__name__}: {e}")
 
     # --------------------------------------------------
     # 自動更新檢查（與 V1 App._check_for_updates 等價）

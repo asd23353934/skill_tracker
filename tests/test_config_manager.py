@@ -114,6 +114,30 @@ def test_fresh_install_countdown_window_defaults(tmp_path):
     assert cm.config["settings"]["skill_window_click_through"] is False
 
 
+def test_last_seen_version_fresh_install_is_empty(tmp_path):
+    """全新安裝：last_seen_version = ""（不跳「這次更新」）"""
+    cm = _cm(_write_config(tmp_path, stripped=True))
+    assert cm.get_last_seen_version() == ""
+
+
+def test_last_seen_version_missing_key_is_none(tmp_path):
+    """舊版設定檔沒有這個 key → None（從加入功能前的版本升上來）"""
+    cm = _cm(_write_config(tmp_path))
+    assert cm.get_last_seen_version() is None
+
+
+def test_last_seen_version_persists(tmp_path):
+    cfg = _write_config(tmp_path, stripped=True)
+    _cm(cfg).set_last_seen_version("4.14.1")
+    assert _cm(cfg).get_last_seen_version() == "4.14.1"
+
+
+def test_last_seen_version_non_str_is_none(tmp_path):
+    """手改壞檔（非字串）視同沒有紀錄"""
+    cm = _cm(_write_config(tmp_path, settings={"last_seen_version": 123}))
+    assert cm.get_last_seen_version() is None
+
+
 def test_existing_user_config_overrides_inmemory(tmp_path):
     cfg = _write_config(tmp_path)
     # 先建一個 user 檔，跟 config.json 不同內容
