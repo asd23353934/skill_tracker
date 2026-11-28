@@ -5,7 +5,7 @@ SettingsDialogV2 單元驗證
 
 涵蓋：
 - 各欄位初值正確顯示（含快捷鍵限定目標標籤）
-- 確認按鈕構出 result dict（12 鍵）並呼叫 app.apply_settings 一次
+- 確認按鈕構出 result dict（14 鍵，含倒數小窗兩個開關）並呼叫 app.apply_settings 一次
 - 取消按鈕不呼叫 apply_settings
 """
 
@@ -47,6 +47,9 @@ def _build_app():
     app.hotkey_app_filter_enabled = False
     app.hotkey_app_target_exe = ""
     app.hotkey_app_target_label = ""
+    # 倒數小窗顯示設定
+    app.countdown_urgent_color = True
+    app.skill_window_click_through = False
 
     sm = MagicMock()
     sm.list_sounds.return_value = ["ding.wav", "bell.wav"]
@@ -73,6 +76,9 @@ def test_initial_values():
     # 快捷鍵限定：無目標 → 標籤顯示「未選擇」、啟用 checkbox 不可勾
     check("hotkey target label", dlg.hotkey_target_lbl.text(), "未選擇")
     check("hotkey filter cb disabled", dlg.hotkey_filter_cb.isEnabled(), False)
+    # 倒數小窗：變色預設勾、穿透預設不勾
+    check("urgent color cb", dlg.urgent_color_cb.isChecked(), True)
+    check("click-through cb", dlg.click_through_cb.isChecked(), False)
 
 
 def test_confirm_calls_apply_settings():
@@ -82,11 +88,12 @@ def test_confirm_calls_apply_settings():
     dlg.volume_slider.setValue(50)
     dlg.end_mute_cb.setChecked(True)   # 靜音 → enable_end_sound 應為 False
     dlg.size_combo.setCurrentText("大 (96 px)")
+    dlg.click_through_cb.setChecked(True)
     # 不依賴 exec，直接呼 _on_confirm；accept 會關 dialog OK
     dlg._on_confirm()
     check("apply_settings call_count", app_ctx.apply_settings.call_count, 1)
     result = app_ctx.apply_settings.call_args[0][0]
-    check("result has 12 keys", len(result), 12)
+    check("result has 14 keys", len(result), 14)
     check("result.x", result["x"], 300)
     check("result.y", result["y"], 250)
     check("result.enable_end_sound (靜音→False)", result["enable_end_sound"], False)
@@ -99,6 +106,8 @@ def test_confirm_calls_apply_settings():
     check("result.hotkey_app_filter_enabled", result["hotkey_app_filter_enabled"], False)
     check("result.hotkey_app_target_exe", result["hotkey_app_target_exe"], "")
     check("result.hotkey_app_target_label", result["hotkey_app_target_label"], "")
+    check("result.countdown_urgent_color", result["countdown_urgent_color"], True)
+    check("result.skill_window_click_through", result["skill_window_click_through"], True)
 
 
 def test_cancel_does_not_apply():

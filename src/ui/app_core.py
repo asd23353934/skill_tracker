@@ -31,6 +31,7 @@ AppCoreMixin — V1 App 與 V2AppContext 共用的 domain backing。
 
 from PySide6.QtWidgets import QApplication, QInputDialog, QWidget
 
+from src.infrastructure.config_manager import ConfigManager
 from src.infrastructure.repositories import SkillRepository
 from src.infrastructure.skill_loader import SkillLoader
 from src.infrastructure.sound_manager import SoundManager
@@ -193,6 +194,12 @@ class AppCoreMixin:
         self.window_alpha         = 0.95
         self.window_size          = settings.get("window_size", 64)
         self.alert_before_seconds = settings.get("alert_before_seconds", 0)
+        # 倒數小窗顯示設定（缺 key＝舊版設定檔，用 DEFAULT_USER_SETTINGS 的預設值）
+        _defaults = ConfigManager.DEFAULT_USER_SETTINGS
+        self.countdown_urgent_color = bool(settings.get(
+            "countdown_urgent_color", _defaults["countdown_urgent_color"]))
+        self.skill_window_click_through = bool(settings.get(
+            "skill_window_click_through", _defaults["skill_window_click_through"]))
 
         # 快捷鍵限定前景視窗
         self.hotkey_app_filter_enabled = settings.get("hotkey_app_filter_enabled", False)
@@ -649,6 +656,9 @@ class AppCoreMixin:
         result 必須含以下 key：
             x / y / enable_end_sound / enable_alert_sound / alert_before_seconds /
             window_size / global_sound / global_alert_sound / sound_volume
+        選填（缺 key 沿用現值）：
+            hotkey_app_filter_enabled / hotkey_app_target_exe / hotkey_app_target_label /
+            countdown_urgent_color / skill_window_click_through
         """
         old_window_size = self.window_size
         old_xy          = (self.skill_start_x, self.skill_start_y)
@@ -670,6 +680,11 @@ class AppCoreMixin:
             "hotkey_app_target_exe", self.hotkey_app_target_exe)
         self.hotkey_app_target_label   = result.get(
             "hotkey_app_target_label", self.hotkey_app_target_label)
+        # 倒數小窗顯示設定（缺 key 沿用現值 —— 其他呼叫端不一定帶這兩個 key）
+        self.countdown_urgent_color = bool(result.get(
+            "countdown_urgent_color", self.countdown_urgent_color))
+        self.skill_window_click_through = bool(result.get(
+            "skill_window_click_through", self.skill_window_click_through))
 
         # 2. 音量同步
         self.sound_manager.set_volume(self.sound_volume / 100.0)
@@ -694,6 +709,8 @@ class AppCoreMixin:
         cm.set_settings("hotkey_app_filter_enabled", self.hotkey_app_filter_enabled)
         cm.set_settings("hotkey_app_target_exe",     self.hotkey_app_target_exe)
         cm.set_settings("hotkey_app_target_label",   self.hotkey_app_target_label)
+        cm.set_settings("countdown_urgent_color",     self.countdown_urgent_color)
+        cm.set_settings("skill_window_click_through", self.skill_window_click_through)
         cm.save()
 
         # 5. 更新使用全域預設的提前秒數按鈕（沒被個別 override 的）
@@ -712,6 +729,11 @@ class AppCoreMixin:
                 self.window_manager.refresh_window_sound_params(sid)
             if (self.skill_start_x, self.skill_start_y) != old_xy:
                 self.window_manager.reposition_all()
+
+        # 倒數小窗顯示設定：即時套用到存活小窗，不重建（重建會中斷進行中的倒數）
+        for win in list(self.window_manager.active_windows.values()):
+            win.urgent_color_enabled = self.countdown_urgent_color
+        self.window_manager.set_click_through_enabled(self.skill_window_click_through)
 
         # 7. toast 回饋
         toast = getattr(self, "toast", None)

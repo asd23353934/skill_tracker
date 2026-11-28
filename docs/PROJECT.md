@@ -40,6 +40,7 @@ src/infrastructure/      # 外部邊界（檔案 I/O、OS、第三方）
   mapleworld_scanner.py  # MapleWorld 資源掃描（Unity / Web，背景執行緒 + callback）
   window_enum.py         # 視窗列舉 / 前景 exe / PrintWindow 縮圖（Windows ctypes，快捷鍵限定用）
   window_topmost.py      # 置頂重申 SetWindowPos(HWND_TOPMOST, NOACTIVATE)；倒數小窗每次觸發拉回最前且不搶焦點
+  key_state.py           # 全域修飾鍵狀態（GetAsyncKeyState）；小窗滑鼠穿透時偵測 Ctrl+Shift 暫時解除
 src/domain/              # 純 Python 領域層（零 Qt 依賴）
   models.py              # 領域資料模型
   services.py            # SkillService / MonsterService
@@ -53,9 +54,9 @@ src/ui/                  # V1/V2 共用控制層（V1 已下架；保留共用�
   dispatcher.py          # Dispatcher — 跨執行緒安全的回呼排程
   skill_pixmap_cache.py  # 技能 QPixmap 多尺寸預載快取
   hotkey_manager.py      # pynput 鍵盤監聽 / 快捷鍵綁定
-  window_manager.py      # 浮動技能視窗生命週期
+  window_manager.py      # 浮動技能視窗生命週期 / 多排排列（行距＝小窗實際高度）/ 滑鼠穿透與 Ctrl+Shift 輪詢
   overlay_manager.py     # 浮動圖片視窗管理
-  skill_window.py        # 單一技能倒數視窗（QWidget frameless）
+  skill_window.py        # 單一技能倒數視窗（QWidget frameless；最後階段文字變色 / hover 資訊 tooltip / 滑鼠穿透切換）
   overlay_window.py      # 浮動圖片視窗（QWidget frameless, 透明）
   theme.py               # 共用主題常量 AppTheme（浮動視窗 / hotkey manager 等使用）
   window_geometry.py     # 浮動視窗跨螢幕幾何：位置 clamp（防多螢幕拔除後座標看不見）
@@ -88,7 +89,7 @@ src/ui_v2/               # V2 UI（正式 UI）
   dialogs/
     base_dialog_v2.py
     skill_detail_dialog_v2.py
-    settings_dialog_v2.py          # 全域設定（完成/提前音開關 / 音量 / 視窗位置 / 快捷鍵限定…）
+    settings_dialog_v2.py          # 全域設定（完成/提前音開關 / 音量 / 視窗位置 / 快捷鍵限定 / 倒數小窗變色與穿透…）
     window_picker_dialog_v2.py     # 視窗挑選器（縮圖卡片網格，選快捷鍵限定的目標視窗）
     profile_manager_dialog_v2.py   # 配置管理（切換 / 新增 / 複製 / 重命名 / 刪除）
     potion_save_dialog_v2.py / potion_load_dialog_v2.py

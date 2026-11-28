@@ -73,6 +73,8 @@ class ConfigManager:
         "command_hotkeys_enabled":  True,              # 指令頁快捷鍵觸發總開關
         "command_hotkey_overlay_enabled": False,       # 指令頁「顯示快捷鍵小窗」勾選狀態
         "messages":             [],                    # 複製訊息頁：使用者存的訊息（新的在前）
+        "countdown_urgent_color":     True,            # 倒數小窗最後階段文字警示色
+        "skill_window_click_through": False,           # 倒數小窗滑鼠穿透（按住 Ctrl+Shift 暫時解除）
         "current_profile":      "預設配置",
     }
 
