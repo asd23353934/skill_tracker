@@ -4,6 +4,7 @@
 取代原版 tkinter.Toplevel + Canvas 方案
 """
 
+import html
 import time
 import math
 
@@ -38,11 +39,16 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
     COLOR_FLASH        = V2Theme.YELLOW         # 提前提示閃爍
     COLOR_HOTKEY       = V2Theme.ORANGE         # 圖片下方按鍵字幕（橘色＝可按的鍵）
     COLOR_HOTKEY_BG    = V2Theme.BG_ELEVATED    # 按鍵字幕底：深黑灰、不透明
+    COLOR_URGENT       = V2Theme.YELLOW         # 最後階段倒數文字（與提前提示閃框同色）
+    COLOR_URGENT_FINAL = V2Theme.RED            # 最後幾秒倒數文字
     FONT_FAMILY        = V2Theme.FONT_FAMILY    # 統一字型家族
 
     # 按鈕 tooltip 文案
     RESET_TOOLTIP = "重置"
     CLOSE_TOOLTIP = "關閉"
+
+    # 最後階段中再轉紅色的秒數門檻（剩餘 ≤ 此值且已進入最後階段 → COLOR_URGENT_FINAL）
+    URGENT_FINAL_SECONDS = 3
 
     # 按鍵字幕與圖片之間的間距（像素）
     HOTKEY_GAP = 3
@@ -81,6 +87,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         idle_start     = False,
         enable_end_sound   = None,
         enable_alert_sound = None,
+        urgent_color_enabled = True,
     ):
         """初始化倒數視窗
 
@@ -110,6 +117,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
             count_up:            是否正數模式（怪物）
             title:               標題文字（可選）
             idle_start:          是否以 idle 狀態啟動（常駐怪物）
+            urgent_color_enabled: 最後階段（剩餘 ≤ 提前提示秒數）倒數文字是否變色
         """
         # 無邊框透明置頂工具視窗。
         # WindowDoesNotAcceptFocus → Windows 上即 WS_EX_NOACTIVATE：拖曳小窗或按
@@ -152,6 +160,10 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self.on_alert            = on_alert
         self.alert_triggered     = False
 
+        # 最後階段文字警示色（全域開關；門檻沿用 alert_before_seconds）
+        self.urgent_color_enabled = bool(urgent_color_enabled)
+        self._timer_text_color    = self.COLOR_TEXT
+
         self.sound_manager       = sound_manager
         self.sound_filename      = sound_filename
         self.alert_sound_filename = alert_sound_filename
@@ -179,6 +191,11 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         # 關閉／重置按鈕 hover
         self._close_hovered = False
         self._reset_hovered = False
+
+        # 本體 hover 資訊 tooltip：目前顯示中的 tooltip 文字（None = 沒顯示）
+        self._tooltip_text: str | None = None
+        # 自己發起的拖曳中（拖曳時不顯示資訊 tooltip）
+        self._self_dragging = False
 
         # 防止重複關閉
         self._closed = False
@@ -235,6 +252,32 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
     # 尺寸計算
     # --------------------------------------------------
 
+    @staticmethod
+    def _text_area_height(window_size: int) -> int:
+        """倒數文字區高度（技能 / 怪物一致，確保圖片區域對齊）"""
+        return int(window_size * 0.5)
+
+    @staticmethod
+    def _hotkey_area_height(window_size: int) -> int:
+        """按鍵字幕區高度（不含與圖片之間的間距）"""
+        return max(12, int(window_size * 0.24))
+
+    @classmethod
+    def layout_height(cls, window_size: int) -> int:
+        """有按鍵字幕、無標題的小窗總高度 —— WindowManager 多排排列的行距基準
+
+        與 _calc_dimensions 共用同一組區塊高度計算，兩邊不會各自漂移。
+
+        Args:
+            window_size: 小窗圖示邊長（像素）
+
+        Returns:
+            小窗總高度（像素）
+        """
+        ws = int(window_size)
+        return (cls._text_area_height(ws) + ws + cls.BORDER_W * 2
+                + cls.HOTKEY_GAP + cls._hotkey_area_height(ws))
+
     def _calc_dimensions(self):
         """計算視窗各區塊高度與關閉按鈕位置"""
         ws = self.window_size
@@ -242,13 +285,12 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
 
         self._canvas_width = ws + bw * 2
 
+        self._text_height = self._text_area_height(ws)
         if self.count_up:
-            # 怪物正數：時間文字在上，留更多空間避免裁切
-            self._text_height  = int(ws * 0.5)
+            # 怪物正數：不顯示標題
             self._title_height = 0
         else:
             self._title_height = max(18, int(ws * 0.28)) if self.title else 0
-            self._text_height  = int(ws * 0.5)  # 與怪物視窗一致，確保圖片區域對齊
 
         self._img_y0     = self._text_height + self._title_height
         self._img_y1     = self._img_y0 + ws + bw * 2
@@ -257,7 +299,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         # 圖片下方按鍵字幕區（有 hotkey 才佔高度；字級會自動縮放避免跑版）
         # 與圖片之間留一點間距，字幕底再鋪深黑灰不透明方正底
         gap = self.HOTKEY_GAP if self._hotkey else 0
-        self._hotkey_height = max(12, int(ws * 0.24)) if self._hotkey else 0
+        self._hotkey_height = self._hotkey_area_height(ws) if self._hotkey else 0
         self._hotkey_y0     = self._img_y1 + gap
         self._total_height  = self._hotkey_y0 + self._hotkey_height
 
@@ -436,8 +478,8 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
                     continue
                 painter.drawText(text_rect.translated(dx, dy), flags, text)
 
-        # 主文字
-        painter.setPen(QColor(self.COLOR_TEXT))
+        # 主文字（最後階段改警示色，見 _text_color_for）
+        painter.setPen(QColor(self._timer_text_color))
         painter.drawText(text_rect, flags, text)
 
     def _paint_title_text(self, painter: QPainter, cw: int):
@@ -598,6 +640,9 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
             elif self._reset_rect.contains(pos):
                 self.reset_to_zero()
             else:
+                # 開始拖曳：收起資訊 tooltip，避免它停在原位而小窗被拖走
+                self._self_dragging = True
+                self._hide_tooltip()
                 gp = event.globalPosition().toPoint()
                 if self.on_drag_start:
                     self.on_drag_start(gp.x(), gp.y())
@@ -612,40 +657,120 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         if (close_hovered, reset_hovered) != (self._close_hovered, self._reset_hovered):
             self._close_hovered = close_hovered
             self._reset_hovered = reset_hovered
-            self._sync_tooltip(gp)
             self.update()
+        # 每次移動都比對一次：hover 區塊切換或資訊內容改變才重新顯示（見 _sync_tooltip）
+        self._sync_tooltip(gp)
 
         if self.on_drag_motion:
             self.on_drag_motion(gp.x(), gp.y())
 
     def leaveEvent(self, event):  # noqa: N802
         """滑鼠離開小窗：清掉按鈕 hover 高亮與 tooltip，避免狀態殘留"""
+        self._clear_hover()
+        super().leaveEvent(event)
+
+    def _clear_hover(self):
+        """清掉按鈕 hover 高亮並收起 tooltip（離開小窗 / 切換成滑鼠穿透時）"""
         if self._close_hovered or self._reset_hovered:
             self._close_hovered = False
             self._reset_hovered = False
-            QToolTip.hideText()
             self.update()
-        super().leaveEvent(event)
+        self._hide_tooltip()
+
+    def _hide_tooltip(self):
+        """收起本小窗顯示中的 tooltip"""
+        if self._tooltip_text is not None:
+            QToolTip.hideText()
+            self._tooltip_text = None
+
+    def _desired_tooltip(self) -> str | None:
+        """依目前 hover 區塊決定該顯示的 tooltip 文字
+
+        Returns:
+            重置鈕 / 關閉鈕 → 按鈕文案；本體 → 技能資訊；自己拖曳中 → None
+        """
+        if self._reset_hovered:
+            return self.RESET_TOOLTIP
+        if self._close_hovered:
+            return self.CLOSE_TOOLTIP
+        if self._self_dragging:
+            return None
+        return self._info_tooltip_text()
 
     def _sync_tooltip(self, global_pos):
-        """依目前 hover 的按鈕顯示 / 收起 tooltip
+        """依目前 hover 區塊顯示 / 收起 tooltip
 
         小窗是全自繪的 frameless widget（沒有子 widget 可掛 setToolTip），
-        因此在 hover 狀態切換的當下手動呼叫 QToolTip。
+        因此手動呼叫 QToolTip。只在要顯示的文字改變時才重新 showText，
+        避免每次滑鼠移動都重設造成閃爍。
 
         Args:
             global_pos: 滑鼠螢幕座標 QPoint
         """
-        if self._reset_hovered:
-            QToolTip.showText(global_pos, self.RESET_TOOLTIP, self)
-        elif self._close_hovered:
-            QToolTip.showText(global_pos, self.CLOSE_TOOLTIP, self)
-        else:
-            QToolTip.hideText()
+        text = self._desired_tooltip()
+        if text == self._tooltip_text:
+            return
+        if text is None:
+            self._hide_tooltip()
+            return
+        QToolTip.showText(global_pos, text, self)
+        self._tooltip_text = text
+
+    # --------------------------------------------------
+    # Hover 資訊 tooltip
+    # --------------------------------------------------
+
+    @staticmethod
+    def _fmt_duration(seconds) -> str:
+        """tooltip 用的時間格式：≥60 秒顯示 m:ss，否則「n秒」
+
+        Args:
+            seconds: 秒數（負值視為 0）
+
+        Returns:
+            例如 "45秒"、"2:05"
+        """
+        s = max(0, int(seconds))
+        if s >= 60:
+            return f"{s // 60}:{s % 60:02d}"
+        return f"{s}秒"
+
+    def _mode_label(self) -> str:
+        """小窗模式標籤：一般 / 常駐 / 循環 / 怪物 / 怪物・循環"""
+        if self.count_up:
+            return "怪物・循環" if self.is_loop else "怪物"
+        if self.is_loop:
+            return "循環"
+        if self.is_permanent:
+            return "常駐"
+        return "一般"
+
+    def _time_left(self) -> int:
+        """目前顯示中的剩餘秒數（怪物正數＝距離目標時間）"""
+        if self.count_up:
+            return max(0, int(self.total) - int(self.remaining))
+        return max(0, int(self.remaining))
+
+    def _info_tooltip_text(self) -> str:
+        """組出本體 hover 的資訊 tooltip（rich text，每項一行）
+
+        名稱 / 快捷鍵可能來自使用者輸入（怪物名稱），一律 html.escape 後再以
+        <br> 串接，避免被 QToolTip 當成 rich text 標籤解讀。
+        """
+        name = self.title or (self.skill or {}).get("name", "")
+        lines = [
+            str(name),
+            f"剩餘 {self._fmt_duration(self._time_left())} / 共 {self._fmt_duration(self.total)}",
+            self._mode_label(),
+        ]
+        if self._hotkey:
+            lines.append(f"快捷鍵 {self._hotkey}")
+        return "<br>".join(html.escape(line) for line in lines)
 
     def mouseReleaseEvent(self, event):  # noqa: N802
         """左鍵釋放：結束拖曳"""
         if event.button() == Qt.MouseButton.LeftButton:
+            self._self_dragging = False
             gp = event.globalPosition().toPoint()
             if self.on_drag_end:
                 self.on_drag_end(gp.x(), gp.y())
@@ -653,6 +778,34 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
     # --------------------------------------------------
     # 倒數邏輯
     # --------------------------------------------------
+
+    def set_click_through(self, enabled: bool):
+        """切換滑鼠穿透（滑鼠事件直接落到底下的視窗，例如遊戲）
+
+        用 Qt 的 WindowTransparentForInput 在原本的 native window 上切換：
+        不重建 hwnd、保留 WS_EX_NOACTIVATE（不搶焦點）與置頂。開啟時順手清掉
+        hover 高亮與 tooltip —— 穿透後收不到 leaveEvent，不清會殘留。
+
+        Args:
+            enabled: True = 穿透；False = 恢復可互動
+        """
+        enabled = bool(enabled)
+        if self._closed:
+            return
+        handle = self.windowHandle()
+        if handle is None or self.is_click_through() == enabled:
+            return
+        handle.setFlag(Qt.WindowType.WindowTransparentForInput, enabled)
+        if enabled:
+            self._self_dragging = False
+            self._clear_hover()
+
+    def is_click_through(self) -> bool:
+        """目前是否為滑鼠穿透"""
+        handle = self.windowHandle()
+        if handle is None:
+            return False
+        return bool(handle.flags() & Qt.WindowType.WindowTransparentForInput)
 
     def raise_to_top(self, *, show: bool = True):
         """把小窗重新拉到所有置頂視窗的最前面（不奪取焦點）
@@ -679,13 +832,15 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
 
         self._update_display()
         self._update_overlay(0)
+        self._refresh_text_color(self.total)
         self._timer.start(100)
 
     def stop_countdown(self):
-        """停止計時"""
+        """停止計時（文字色同步回到常態）"""
         self.running = False
         if self._timer.isActive():
             self._timer.stop()
+        self._set_text_color(self.COLOR_TEXT)
 
     def reset_countdown(self):
         """重置並重新開始"""
@@ -747,6 +902,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
 
     def _tick_count_up(self, elapsed: float):
         """正數模式 tick — 從 0 數到目標時間"""
+        self._refresh_text_color(self.total - elapsed)
         elapsed_sec = int(elapsed)
         progress    = min(1.0, elapsed / self.total) if self.total > 0 else 1.0
         self._update_overlay(progress)
@@ -774,6 +930,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         raw_remaining = self.total - elapsed
         progress      = min(1.0, elapsed / self.total) if self.total > 0 else 1.0
         self._update_overlay(progress)
+        self._refresh_text_color(raw_remaining)
 
         if 0 < raw_remaining < 1.0:
             # 快秒顯示（顯示小數）
@@ -810,6 +967,9 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
 
     def _on_finish(self):
         """計時結束處理"""
+        # 結束（含循環進下一輪前）一律回到常態文字色；循環下一輪由 tick 重新判定
+        self._set_text_color(self.COLOR_TEXT)
+
         # 若設定 0 秒提示，在結束時觸發
         if self.alert_enabled and not self.alert_triggered and self.alert_before_seconds == 0:
             self._trigger_alert()
@@ -889,6 +1049,44 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
 
         if self.on_alert:
             self.on_alert(self.skill["name"])
+
+    # --------------------------------------------------
+    # 最後階段文字警示色
+    # --------------------------------------------------
+
+    def _text_color_for(self, time_left: float) -> str:
+        """依剩餘時間決定倒數文字顏色
+
+        門檻沿用本小窗的 alert_before_seconds（與提前提示同一個秒數），不看
+        alert_enabled —— 變色是無聲提示，沒開提前提示的技能一樣受益。
+
+        Args:
+            time_left: 剩餘秒數（浮點；怪物正數模式為距離目標時間）
+
+        Returns:
+            COLOR_TEXT / COLOR_URGENT / COLOR_URGENT_FINAL
+        """
+        try:
+            threshold = float(self.alert_before_seconds or 0)
+        except (TypeError, ValueError):
+            threshold = 0.0
+        if not (self.urgent_color_enabled and self.running and threshold > 0):
+            return self.COLOR_TEXT
+        if time_left > threshold:
+            return self.COLOR_TEXT
+        if time_left <= self.URGENT_FINAL_SECONDS:
+            return self.COLOR_URGENT_FINAL
+        return self.COLOR_URGENT
+
+    def _refresh_text_color(self, time_left: float):
+        """依剩餘時間重新判定文字色（tick / 開始計時時呼叫）"""
+        self._set_text_color(self._text_color_for(time_left))
+
+    def _set_text_color(self, color: str):
+        """設定倒數文字色；有變才重繪"""
+        if self._timer_text_color != color:
+            self._timer_text_color = color
+            self.update()
 
     # --------------------------------------------------
     # 顯示輔助

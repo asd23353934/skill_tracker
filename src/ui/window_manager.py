@@ -9,6 +9,7 @@ import os
 import sys
 
 from src.infrastructure.helpers import resource_path
+from src.infrastructure.key_state import is_ctrl_shift_held
 from src.infrastructure.window_enum import get_foreground_hwnd
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,8 @@ class WindowManager:
 
     # 前景切換輪詢間隔（毫秒）—— 只比對前景 hwnd，變了才重申 z-order
     TOPMOST_WATCH_MS = 500
+    # 滑鼠穿透開啟時，輪詢 Ctrl+Shift 是否按住的間隔（毫秒）
+    CLICK_THROUGH_POLL_MS = 100
 
     def __init__(self, app):
         self.app = app
@@ -42,6 +45,13 @@ class WindowManager:
         # 置頂重申 watcher（start_topmost_watch 才建立 QTimer）
         self._topmost_timer = None
         self._last_foreground_hwnd = 0
+
+        # 滑鼠穿透：click_through_enabled = 設定值；_click_through_active = 目前實際
+        # 套用到小窗的狀態（按住 Ctrl+Shift 時暫時為 False）。輪詢 timer 只在
+        # 「設定開啟且有小窗」時存在。
+        self.click_through_enabled = bool(getattr(app, "skill_window_click_through", False))
+        self._click_through_active = self.click_through_enabled
+        self._click_through_timer  = None
 
         # 群組拖曳數據
         self.drag_data = {
@@ -99,6 +109,74 @@ class WindowManager:
             except Exception:
                 logger.debug("重申置頂失敗", exc_info=True)
 
+    # ==================== 滑鼠穿透（含 Ctrl+Shift 暫時解除）====================
+
+    def set_click_through_enabled(self, enabled: bool):
+        """切換滑鼠穿透設定，立即套用到所有小窗並同步 Ctrl+Shift 輪詢
+
+        Args:
+            enabled: True = 所有小窗滑鼠穿透
+        """
+        self.click_through_enabled = bool(enabled)
+        self._apply_click_through(self.click_through_enabled)
+        self._sync_click_through_poll()
+
+    def _apply_click_through(self, active: bool):
+        """把穿透狀態套到所有存活小窗"""
+        self._click_through_active = bool(active)
+        for window in list(self.active_windows.values()):
+            try:
+                window.set_click_through(self._click_through_active)
+            except Exception:
+                logger.debug("套用滑鼠穿透失敗", exc_info=True)
+
+    def _sync_click_through_poll(self):
+        """依「設定開啟且有小窗」啟停 Ctrl+Shift 輪詢"""
+        need = self.click_through_enabled and bool(self.active_windows)
+        if need and self._click_through_timer is None:
+            from PySide6.QtCore import QTimer
+
+            self._click_through_timer = QTimer()
+            self._click_through_timer.setInterval(self.CLICK_THROUGH_POLL_MS)
+            self._click_through_timer.timeout.connect(self._click_through_tick)
+            self._click_through_timer.start()
+        elif not need and self._click_through_timer is not None:
+            self._click_through_timer.stop()
+            self._click_through_timer = None
+            # 停止輪詢時回到設定值（例如暫時解除中最後一個小窗被關掉），
+            # 之後新建的小窗才會照設定直接穿透
+            self._click_through_active = self.click_through_enabled
+
+    def _click_through_tick(self):
+        """輪詢一次：按住 Ctrl+Shift → 暫時可互動；放開 → 恢復穿透
+
+        拖曳中放開時延到拖曳結束才恢復 —— 拖到一半小窗突然收不到滑鼠事件，
+        mouseRelease 會落到遊戲，拖曳狀態就卡住了。
+        """
+        if not self.click_through_enabled:
+            return
+        if is_ctrl_shift_held():
+            target = False
+        elif self.drag_data["dragging"]:
+            return
+        else:
+            target = True
+        if target != self._click_through_active:
+            self._apply_click_through(target)
+
+    def _register_window(self, window_id, window):
+        """登記新建立的小窗，並套用目前的滑鼠穿透狀態"""
+        self.active_windows[window_id] = window
+        try:
+            window.set_click_through(self._click_through_active)
+        except Exception:
+            logger.debug("新小窗套用滑鼠穿透失敗", exc_info=True)
+        self._sync_click_through_poll()
+
+    def _urgent_color_enabled(self) -> bool:
+        """全域「最後階段文字變色」設定（app 沒有該屬性時視為開啟）"""
+        return bool(getattr(self.app, "countdown_urgent_color", True))
+
     # ==================== 技能視窗管理 ====================
 
     def trigger_skill(self, skill_id, player_name=None):
@@ -153,8 +231,9 @@ class WindowManager:
                 sound_manager=self.app.sound_manager,
                 sound_filename=self.app.get_sound_for_skill(skill_id),
                 alert_sound_filename=self.app.get_alert_sound_for_skill(skill_id),
+                urgent_color_enabled=self._urgent_color_enabled(),
             )
-            self.active_windows[skill_id] = skill_window
+            self._register_window(skill_id, skill_window)
         except Exception:
             logger.exception("skill window 建立失敗 sid=%r", skill_id)
             try:
@@ -236,8 +315,9 @@ class WindowManager:
                 alert_sound_filename=effective_alert_sound,
                 count_up=True,
                 idle_start=idle_start,
+                urgent_color_enabled=self._urgent_color_enabled(),
             )
-            self.active_windows[monster_id] = skill_window
+            self._register_window(monster_id, skill_window)
         except Exception:
             pass
 
@@ -302,8 +382,9 @@ class WindowManager:
                 sound_manager=self.app.sound_manager,
                 sound_filename=self.app.get_sound_for_skill(skill_id),
                 alert_sound_filename=self.app.get_alert_sound_for_skill(skill_id),
+                urgent_color_enabled=self._urgent_color_enabled(),
             )
-            self.active_windows[skill_id] = skill_window
+            self._register_window(skill_id, skill_window)
         except Exception:
             logger.exception("skill window 建立失敗 sid=%r", skill_id)
             try:
@@ -328,14 +409,25 @@ class WindowManager:
             if monster.get("permanent", False) and monster["id"] not in self.active_windows:
                 self.create_permanent_monster_window(monster["id"])
 
+    def _row_stride(self) -> int:
+        """多排排列的行距：小窗實際高度（含倒數文字與按鍵字幕）+ V_GAP
+
+        只用圖示邊長當行距會比小窗矮（96px 尺寸時小窗高 174px），
+        第 11 個起就會和上一排重疊。
+        """
+        ws = self.app.window_size
+        cls = _get_skill_window_cls()
+        height = cls.layout_height(ws) if cls is not None else ws
+        return height + self.V_GAP
+
     def _calculate_position(self, skill_id):
-        """計算技能視窗位置（從右往左、從上往下）"""
+        """計算技能視窗位置（從右往左；超過一排往上疊）"""
         index = self.window_order.index(skill_id)
         col = index % self.MAX_PER_ROW
         row = index // self.MAX_PER_ROW
 
         x = self.app.skill_start_x - col * (self.app.window_size + self.H_GAP)
-        y = self.app.skill_start_y - row * (self.app.window_size + self.V_GAP)
+        y = self.app.skill_start_y - row * self._row_stride()
         return (x, y)
 
     def reposition_all(self):
@@ -354,6 +446,7 @@ class WindowManager:
                 logger.exception("close_all: 關閉視窗失敗 sid=%r", sid)
         self.active_windows.clear()
         self.window_order.clear()
+        self._sync_click_through_poll()
 
     def refresh_window_sound_params(self, skill_id):
         """同步技能的音效與提前秒數至活躍視窗（細節設定/全域設定變更後呼叫）"""
@@ -376,6 +469,7 @@ class WindowManager:
             if skill_id in self.window_order:
                 self.window_order.remove(skill_id)
             self.reposition_all()
+            self._sync_click_through_poll()
 
     # ==================== 群組拖曳 ====================
 
