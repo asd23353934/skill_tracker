@@ -84,7 +84,10 @@ code:
 
 The `profiles/{name}.json` file SHALL be the sole storage location for:
 `hotkeys`, `permanent`, `loop`, `alert_enabled`, `cooldown_overrides`,
-`alert_seconds_overrides`, `sound_overrides`, `alert_sound_overrides`.
+`alert_seconds_overrides`, `sound_overrides`, `alert_sound_overrides`,
+`collapsed_groups`.
+
+`collapsed_groups` SHALL be a dict mapping `"<category>:<subcategory>"` to a boolean (`true` = collapsed). A missing key or a missing `collapsed_groups` field SHALL fall back to the default collapse rule defined in the `job-skill-groups` capability. `SkillService.serialize_to_dict()` SHALL include `collapsed_groups` so that `auto_save_current_profile()` does not drop it.
 
 No duplicate copy of these fields SHALL exist in `config.json`.
 
@@ -100,21 +103,18 @@ No duplicate copy of these fields SHALL exist in `config.json`.
 - **THEN** the missing key SHALL be filled with an empty dict `{}`
 - **THEN** the application SHALL continue normally without error
 
+#### Scenario: Collapse state survives auto-save
+
+- **WHEN** a profile with `collapsed_groups = {"player:主教": false}` is loaded and any skill setting is changed
+- **THEN** the re-saved profile still contains `collapsed_groups = {"player:主教": false}`
+
 
 <!-- @trace
-source: data-format-cleanup
-updated: 2026-03-20
+source: job-grouped-skills
+updated: 2026-11-28
 code:
-  - docs/DATA_FORMAT.md
-  - CLAUDE.md
-  - src/ui/app.py
-  - src/ui/hotkey_manager.py
-  - docs/RELEASE.md
-  - docs/PROJECT.md
-  - docs/CODE_STYLE.md
-  - docs/ARCHITECTURE.md
-  - config.json
-  - src/ui/skill_manager.py
+  - .release_notes_v4.8.0.md
+  - .release_notes_v4.9.0.md
 -->
 
 ---
@@ -239,4 +239,27 @@ code:
   - verify_config_migration.py
   - docs/PROJECT.md
   - scripts/strip_config_for_release.py
+-->
+
+---
+### Requirement: Countdown window display settings in global mutable zone
+
+`config_user.json → settings` SHALL store two global booleans for the countdown windows: `countdown_urgent_color` (default `true`) and `skill_window_click_through` (default `false`). Both SHALL be listed in `ConfigManager.DEFAULT_USER_SETTINGS`. They MUST NOT be stored in `profiles/{name}.json` or in the static zone of `config.json`. When a key is absent (settings written by an older version), the app SHALL use the default value.
+
+#### Scenario: Fresh install defaults
+
+- **WHEN** `ConfigManager` creates a new `config_user.json` from `DEFAULT_USER_SETTINGS`
+- **THEN** settings contain `countdown_urgent_color: true` and `skill_window_click_through: false`
+
+#### Scenario: Upgrade from older settings
+
+- **WHEN** an existing `config_user.json` has no `skill_window_click_through` key
+- **THEN** the app starts with click-through disabled
+
+<!-- @trace
+source: countdown-window-ux
+updated: 2026-11-28
+code:
+  - .release_notes_v4.8.0.md
+  - .release_notes_v4.9.0.md
 -->
