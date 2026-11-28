@@ -84,39 +84,3 @@ USER_DATA_DIRS = frozenset({
 # 目前 release ZIP 需要靠它們夾帶出廠預設音效與預設浮動圖。代價是使用者自訂
 # 檔案若與開發機檔名相同，更新時會被覆蓋。要根治需把出廠預設改放
 # `_internal/sounds_default/`、首次啟動缺檔才複製到使用者目錄。
-
-
-def darken_color(hex_color, factor=0.8):
-    """將顏色變暗
-
-    Args:
-        hex_color: 十六進制顏色值 (#RRGGBB)
-        factor: 變暗係數 (0-1)
-
-    Returns:
-        變暗後的顏色
-    """
-    hex_color = hex_color.lstrip('#')
-    r, g, b = tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
-    r = max(0, int(r * factor))
-    g = max(0, int(g * factor))
-    b = max(0, int(b * factor))
-    return f'#{r:02x}{g:02x}{b:02x}'
-
-
-def lighten_color(hex_color, factor=1.2):
-    """將顏色變亮
-
-    Args:
-        hex_color: 十六進制顏色值 (#RRGGBB)
-        factor: 變亮係數 (>1 變亮)
-
-    Returns:
-        變亮後的顏色
-    """
-    hex_color = hex_color.lstrip('#')
-    r, g, b = tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
-    r = min(255, int(r * factor))
-    g = min(255, int(g * factor))
-    b = min(255, int(b * factor))
-    return f'#{r:02x}{g:02x}{b:02x}'

@@ -21,11 +21,6 @@ class PotionRowData(TypedDict, total=False):
     cost: int
 
 
-class PotionSectionData(TypedDict, total=False):
-    """一類藥水區塊資料形狀（目前單純為 row list 的別名，保留擴充點）"""
-    rows: list[PotionRowData]
-
-
 class ItemRowData(TypedDict, total=False):
     """單一物品取得列資料形狀（收入側）：收入 = qty × unit_price"""
     name: str

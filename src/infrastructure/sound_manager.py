@@ -375,18 +375,6 @@ class SoundManager:
         except Exception:
             return None
 
-    def get_sound_options(self):
-        """取得下拉式選單用的選項列表
-
-        Returns:
-            list[tuple[str, str]]: [(filename, label), ...] 包含空字串選項
-        """
-        options = []
-        for filename in self.list_sounds():
-            label = self.get_sound_label(filename)
-            options.append((filename, label))
-        return options
-
     # --------------------------------------------------
     # TTS (文字轉語音) — 由 SkillService 的 boss 預設音效規則對應
     # --------------------------------------------------
