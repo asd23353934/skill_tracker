@@ -29,7 +29,7 @@ from PySide6.QtGui import QIcon
 from src.ui_v2.theme_v2 import V2Theme as T
 from src.ui_v2.components import Card, IconBadge, StatusChip, icon_button
 from src.ui_v2.lucide import lucide_pixmap
-from src.ui_v2.pages.skill_card_v2 import SkillCardV2
+from src.ui_v2.pages.skill_card_v2 import CARD_MIN_W, SkillCardV2
 
 
 class _GroupHeader(QWidget):
@@ -168,6 +168,11 @@ class SkillColumnV2(Card):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll.setStyleSheet("background: transparent;")
+        # 橫向捲軸關閉時 QScrollArea 不會把內層最小寬度往上傳，視窗拉窄就會裁掉
+        # 卡片右側控制項；這裡明確設下限，讓主視窗的最小寬度跟著算進來。
+        scroll.setMinimumWidth(
+            CARD_MIN_W + T.S_XS + scroll.verticalScrollBar().sizeHint().width()
+        )
         self._scroll = scroll
 
         inner = QWidget()
