@@ -63,16 +63,20 @@ class _PaintedBtn(QPushButton):
 
 
 class MoreBtn(_PaintedBtn):
-    """詳細設定 — Lucide settings"""
-    ICON_SIZE = 16
+    """詳細設定 — Lucide settings
+
+    尺寸刻意與 MuteToggleBtn 一致：三顆圖示鈕在卡片同一列並排，
+    外框或圖示大小不同就會看起來沒對齊。
+    """
+    ICON_SIZE = 14
 
     def __init__(self, tooltip: str = "詳細設定"):
-        super().__init__(28, 28, tooltip)
+        super().__init__(22, 22, tooltip)
 
     def paintEvent(self, e):  # noqa: N802
         super().paintEvent(e)
         col = T.ORANGE if self._hover else T.TEXT_DIM
-        self._draw_centered_icon("settings", col, self.ICON_SIZE, stroke=1.6)
+        self._draw_centered_icon("settings", col, self.ICON_SIZE, stroke=1.8)
 
 
 class MuteToggleBtn(_PaintedBtn):
@@ -330,6 +334,17 @@ class SkillIconBadge(QFrame):
 # SkillCardV2 — 單張技能卡
 # ════════════════════════════════════════════════════════════
 
+# ── 卡片尺寸 ───────────────────────────────────────────────
+ICON_SIZE = 56
+NAME_W    = 60
+LEFT_W    = ICON_SIZE + T.S_SM + NAME_W          # 左欄：圖示 + 名稱
+_ROW_CTRL_W = 28 * 3 + 6 * 2 + 4 + 30            # 第 3 列：常 循 提 + 秒數 pill
+CARD_MIN_W = (T.S_MD + T.S_SM) + T.S_MD + LEFT_W + _ROW_CTRL_W
+"""卡片硬性最小寬度：外距 + 左右間距 + 左欄 + 最寬的控制列。
+
+低於這個寬度 Qt 會把右側控制項裁掉，所以 SkillColumnV2 用它設捲動區下限。
+"""
+
 _REGISTRY_KEYS = (
     "cooldown_buttons", "hotkey_buttons", "alert_seconds_buttons",
     "permanent_vars", "loop_vars", "alert_enabled_vars",
@@ -364,12 +379,10 @@ class SkillCardV2(QFrame):
         outer = QHBoxLayout(self)
         outer.setContentsMargins(T.S_MD, T.S_SM, T.S_SM, T.S_SM)
         outer.setSpacing(T.S_MD)
+        # 明確下限，讓欄位／視窗的最小寬度能一路往上傳遞（否則視窗拉窄時右側會被裁掉）
+        self.setMinimumWidth(CARD_MIN_W)
 
         # 左：icon + 名稱
-        ICON_SIZE = 56
-        NAME_W    = 60
-        LEFT_W    = ICON_SIZE + T.S_SM + NAME_W
-
         pixmap = None
         sm = getattr(self.app, "skill_manager", None)
         if sm is not None:
@@ -430,7 +443,7 @@ class SkillCardV2(QFrame):
 
         # row 3：常 循 提 + 提前秒數
         r3 = QHBoxLayout()
-        r3.setSpacing(10); r3.setContentsMargins(0, 0, 0, 0)
+        r3.setSpacing(6); r3.setContentsMargins(0, 0, 0, 0)
         self._cb_perm  = _accent_check(
             "常", T.YELLOW, "常駐：倒數小窗固定顯示不關閉，按快捷鍵重新計時")
         self._cb_loop  = _accent_check(
@@ -463,27 +476,21 @@ class SkillCardV2(QFrame):
         # row 4：靜音切換（完成提示音 / 提前提示音）— 獨立一列，不跟 row3 搶寬度
         r4 = QHBoxLayout()
         r4.setSpacing(6); r4.setContentsMargins(0, 0, 0, 0)
+        r4.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         self._mute_end_btn = MuteToggleBtn("volume-2", "volume-x", "完成提示音")
         self._mute_end_btn.clicked.connect(self._on_toggle_mute_end)
         self._mute_alert_btn = MuteToggleBtn("bell-ring", "bell-off", "提前提示音")
         self._mute_alert_btn.clicked.connect(self._on_toggle_mute_alert)
         r4.addWidget(self._mute_end_btn)
         r4.addWidget(self._mute_alert_btn)
+        # 設定齒輪：與喇叭／鈴鐺並排成一組圖示；這列原本很空，不佔額外寬度
+        self._more_btn = MoreBtn()
+        self._more_btn.clicked.connect(self._on_open_detail)
+        r4.addWidget(self._more_btn)
         r4.addStretch()
         center.addLayout(r4)
 
         outer.addLayout(center, 1)
-
-        # 右：設定
-        more = MoreBtn()
-        more.clicked.connect(self._on_open_detail)
-        right_wrap = QWidget()
-        rv = QVBoxLayout(right_wrap)
-        rv.setContentsMargins(0, 0, 0, 0)
-        rv.addStretch()
-        rv.addWidget(more)
-        rv.addStretch()
-        outer.addWidget(right_wrap)
 
     # --------------------------------------------------
     # 註冊 / 清理

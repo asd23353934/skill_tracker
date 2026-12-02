@@ -113,7 +113,8 @@ class PreviewWindow(QMainWindow):
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.setWindowIcon(QIcon(resource_path("icon.ico")))
         self.resize(1240, 760)
-        self.setMinimumSize(1000, 640)
+        # 寬度下限交給版面計算（技能頁三欄的真實需求）；寫死會小於實際需求而裁切內容
+        self.setMinimumHeight(640)
         self.app_ctx = V2AppContext()
         self._build()
         # 替換 console bridge 為真實 ToastManagerV2（要求 PreviewWindow 已存在）
