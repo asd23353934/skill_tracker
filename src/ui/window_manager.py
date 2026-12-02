@@ -2,8 +2,8 @@
 技能視窗管理模組
 處理技能視窗的生命週期、定位、群組拖曳
 
-定位採固定位置：有設定的技能／怪物各佔一格（見 _slot_ids），沒在倒數時留空，
-同一個技能每次都出現在同一處。
+定位採固定順序：顯示中的小窗依技能頁順序（見 _slot_ids）緊密排列，
+不因按鍵先後改變相對順序；中間的小窗關閉後，後面的往前補位。
 """
 
 import logging
@@ -171,8 +171,12 @@ class WindowManager:
             self._apply_click_through(target)
 
     def _register_window(self, window_id, window):
-        """登記新建立的小窗，並套用目前的滑鼠穿透狀態"""
+        """登記新建立的小窗，並套用目前的滑鼠穿透狀態
+
+        新小窗可能插在既有小窗之間（依技能頁順序），登記後整組重排。
+        """
         self.active_windows[window_id] = window
+        self.reposition_all()
         try:
             window.set_click_through(self._click_through_active)
         except Exception:
@@ -427,11 +431,10 @@ class WindowManager:
         return height + self.V_GAP
 
     def _slot_ids(self) -> list[str]:
-        """固定位置的順序：有設定的技能（依技能頁排列）→ 有設定的怪物
+        """小窗的固定排列順序：有設定的技能（依技能頁排列）→ 有設定的怪物
 
         「有設定」= 技能有快捷鍵／常駐／循環（與技能頁「只看已設定」相同），
-        怪物有快捷鍵／常駐。每個 id 佔一個固定位置，沒在倒數時位置空著，
-        所以同一個技能每次都出現在同一處，不會因按鍵先後或別的小窗關閉而跳動。
+        怪物有快捷鍵／常駐。顯示中的小窗依此順序緊密排列（見 _layout_indices）。
         """
         app = self.app
         ids: list[str] = []
@@ -455,16 +458,21 @@ class WindowManager:
                     ids.append(monster["id"])
         return ids
 
-    def _layout_indices(self) -> dict[str, int]:
-        """每個小窗的排列序號：固定位置在前；沒有固定位置的（例如點圖示試倒數）
-        依出現先後接在所有固定位置之後"""
-        indices = {wid: i for i, wid in enumerate(self._slot_ids())}
-        n = len(indices)
-        for wid in self.window_order:
-            if wid not in indices:
-                indices[wid] = n
-                n += 1
-        return indices
+    def _layout_indices(self, pending: str | None = None) -> dict[str, int]:
+        """目前顯示中小窗的排列序號（緊密排列，不留空格）
+
+        依 _slot_ids() 的順序排；沒有排序位置的（例如點圖示試倒數）依出現先後
+        接在後面。只算顯示中的小窗，所以中間的小窗關閉後，後面的會往前補位。
+
+        Args:
+            pending: 正在建立、尚未登記進 active_windows 的小窗 ID
+        """
+        rank = {wid: i for i, wid in enumerate(self._slot_ids())}
+        shown = [wid for wid in self.window_order
+                 if wid in self.active_windows or wid == pending]
+        # sorted 為穩定排序：沒有排序位置的同列最後，彼此保留出現先後
+        shown.sort(key=lambda wid: rank.get(wid, len(rank)))
+        return {wid: i for i, wid in enumerate(shown)}
 
     def _calculate_position(self, skill_id, indices: dict[str, int] | None = None):
         """計算小窗位置（從右往左；超過一排往上疊）
@@ -474,7 +482,7 @@ class WindowManager:
             indices:  _layout_indices() 結果；批次重排時傳入避免重算
         """
         if indices is None:
-            indices = self._layout_indices()
+            indices = self._layout_indices(pending=skill_id)
         index = indices[skill_id]
         col = index % self.MAX_PER_ROW
         row = index // self.MAX_PER_ROW
