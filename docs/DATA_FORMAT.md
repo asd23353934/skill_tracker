@@ -26,7 +26,7 @@ id, name, icon, cooldown, category, subcategory
 hotkeys, permanent, loop, alert_enabled,
 cooldown_overrides, alert_seconds_overrides,
 sound_overrides, alert_sound_overrides,
-collapsed_groups
+collapsed_groups, group_order, skill_order
 ```
 
 > `sound_overrides` / `alert_sound_overrides` 的值為三態：缺鍵或 `""` = 使用預設
@@ -38,6 +38,13 @@ collapsed_groups
 > BOSS／道具分組展開；玩家「共通」展開；玩家分組內有任一技能已設快捷鍵／常駐／循環則展開；其餘玩家分組折疊。
 > 使用者點分組標題後即寫入明確值。新增配置選職業範本時，會寫入每個玩家分組的明確值（範本分組展開、其餘折疊）。
 > 非 bool 的值在載入時丟棄（視同缺鍵）。
+
+> `group_order` / `skill_order`：技能頁拖曳排序，**同時決定倒數小窗的排列順序**。
+> `group_order` 為 `{ "<category>": ["<subcategory>", ...] }`（某欄的分組順序），
+> `skill_order` 為 `{ "<category>:<subcategory>": ["<skill_id>", ...] }`（某分組內的卡片順序，key 同 `collapsed_groups`）。
+> 缺鍵沿用預設順序（玩家欄依 `job_groups.PLAYER_GROUP_ORDER`、其他依 config.json 順序）；
+> 清單裡沒有的分組／技能（例如新版新增）依預設順序接在後面，清單裡已不存在的 id 忽略。
+> 卡片只能在同一分組內移動，所以技能不會換分組。非 list 的值、清單內非字串在載入時丟棄。
 
 ---
 
@@ -102,7 +109,9 @@ collapsed_groups
   "alert_seconds_overrides": {},
   "sound_overrides": {},
   "alert_sound_overrides": {},
-  "collapsed_groups": {}
+  "collapsed_groups": {},
+  "group_order": {},
+  "skill_order": {}
 }
 ```
 

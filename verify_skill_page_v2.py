@@ -77,6 +77,10 @@ def _build_fixture_app():
 
     app = MagicMock()
     app.skill_manager = sm
+    # 分組 / 卡片順序（AppCore.get_skill_sections 的無拖曳排序版本）
+    from src.domain.job_groups import sort_sections
+    app.get_skill_sections.side_effect = lambda cat: sort_sections(
+        cat, list(_get_categories(cat).items()))
     # ProfileSelector 需要 config_manager 提供 list_profiles + get_current_profile
     app.config_manager.list_profiles.return_value = ["預設配置"]
     app.config_manager.get_current_profile.return_value = "預設配置"
@@ -545,6 +549,112 @@ def test_profile_selector():
     check("called with A", app_ctx.switch_profile.call_args[0][0], "A")
 
 
+def test_drag_reorder():
+    """拖曳排序：插入點計算 + 存回 app + 欄位就地重排（不重建卡片）"""
+    print("[test_drag_reorder]")
+    from src.domain.job_groups import apply_custom_order, collapse_key, move_before
+    from src.ui_v2.pages.skill_column_v2 import MIME_CARD, MIME_GROUP
+    from PySide6.QtCore import QMimeData
+
+    app, _ = _build_fixture_app()
+    app.is_group_collapsed.side_effect = lambda cat, sub: False
+    group_order: dict = {}
+    skill_order: dict = {}
+    default_sections = app.get_skill_sections.side_effect
+    app.get_skill_sections.side_effect = lambda cat: apply_custom_order(
+        cat, default_sections(cat), group_order, skill_order)
+
+    def _move_card(cat, sub, sid, before):
+        ids = dict(app.get_skill_sections(cat))[sub]
+        skill_order[collapse_key(cat, sub)] = move_before(ids, sid, before)
+
+    def _move_group(cat, sub, before):
+        names = [s for s, _ in app.get_skill_sections(cat)]
+        group_order[cat] = move_before(names, sub, before)
+
+    app.move_skill_card.side_effect = _move_card
+    app.move_skill_group.side_effect = _move_group
+
+    page = SkillPageV2(parent=None, app=app)
+    page.rebuild()
+    page.resize(1200, 900)
+    page.show()
+    QApplication.processEvents()
+    col = page._columns[0]
+    heal, bless = col.cards["bishop_heal"], col.cards["bishop_bless"]
+    v = col._inner_layout
+
+    check("drag: 預設順序 治癒 → 祝福",
+          [c.skill_id for c in col._groups[0].cards], ["bishop_heal", "bishop_bless"])
+    target = col._drop_target(MIME_CARD, ["player", "主教", "bishop_bless"],
+                              heal.geometry().top() + 2)
+    check("drag: 游標在治癒上半 → 插到治癒前", target[0], "bishop_heal")
+    target = col._drop_target(MIME_CARD, ["player", "主教", "bishop_heal"],
+                              bless.geometry().bottom() + 3)
+    check("drag: 游標在最後一張下方 → 插到最後", target[0], None)
+
+    app.move_skill_card("player", "主教", "bishop_bless", "bishop_heal")
+    col.relayout_from_app()
+    check("drag: 重排後分組內順序", [c.skill_id for c in col._groups[0].cards],
+          ["bishop_bless", "bishop_heal"])
+    check("drag: layout 也跟著換位", v.indexOf(bless) < v.indexOf(heal), True)
+    check("drag: 卡片沒有被重建", col.cards["bishop_bless"] is bless, True)
+
+    archer_hdr = col._groups[1].header
+    target = col._drop_target(MIME_GROUP, ["player", "弓箭手"],
+                              col._groups[0].header.geometry().top() + 1)
+    check("drag: 分組拖到主教標題上 → 插到主教前", target[0], "主教")
+    app.move_skill_group("player", "弓箭手", "主教")
+    col.relayout_from_app()
+    check("drag: 分組重排", [g.name for g in col._groups], ["弓箭手", "主教"])
+    check("drag: 分組標題 layout 換位",
+          v.indexOf(archer_hdr) < v.indexOf(col._groups[1].header), True)
+    check("drag: 分組卡片跟著分組走",
+          v.indexOf(col.cards["archer_shot"]) < v.indexOf(bless), True)
+
+    other = QMimeData()
+    other.setData(MIME_CARD, "boss\n扎昆\nzakum_arm".encode("utf-8"))
+    check("drag: 別欄的拖曳不接受", col._parse_drag(other), None)
+    mine = QMimeData()
+    mine.setData(MIME_CARD, "player\n主教\nbishop_heal".encode("utf-8"))
+    check("drag: 本欄的拖曳可解析", col._parse_drag(mine),
+          (MIME_CARD, ["player", "主教", "bishop_heal"]))
+
+    page.close()
+    page.deleteLater()
+
+
+def test_group_header_click_vs_drag():
+    """分組標題：放開時沒移動＝展開/收合；移動超過拖曳距離＝拖曳（不觸發收合）"""
+    print("[test_group_header_click_vs_drag]")
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from src.ui_v2.pages.skill_column_v2 import _GroupHeader
+
+    hdr = _GroupHeader("主教", 2, False)
+    hdr.resize(300, 28)
+    toggles, drags = [], []
+    hdr.toggled.connect(lambda: toggles.append(1))
+    hdr.drag_requested.connect(lambda: drags.append(1))
+    left = Qt.MouseButton.LeftButton
+
+    def send(kind, x, buttons):
+        ev = QMouseEvent(kind, QPointF(x, 10), QPointF(x, 10), left, buttons,
+                         Qt.KeyboardModifier.NoModifier)
+        QApplication.sendEvent(hdr, ev)
+
+    send(QEvent.Type.MouseButtonPress, 20, left)
+    send(QEvent.Type.MouseButtonRelease, 20, Qt.MouseButton.NoButton)
+    check("header: 點一下 → 收合切換", (len(toggles), len(drags)), (1, 0))
+
+    far = 20 + QApplication.startDragDistance() + 5
+    send(QEvent.Type.MouseButtonPress, 20, left)
+    send(QEvent.Type.MouseMove, far, left)
+    send(QEvent.Type.MouseButtonRelease, far, Qt.MouseButton.NoButton)
+    check("header: 按住移動 → 拖曳、不切換收合", (len(toggles), len(drags)), (1, 1))
+    hdr.deleteLater()
+
+
 def main():
     app = QApplication.instance() or QApplication(sys.argv)
 
@@ -562,6 +672,8 @@ def main():
     test_icon_click_and_tooltips()
     test_help_dialog()
     test_unregister_cleans_dicts()
+    test_drag_reorder()
+    test_group_header_click_vs_drag()
     test_skill_page_self_registers()
     test_profile_selector()
 

@@ -37,7 +37,8 @@ from src.infrastructure.skill_loader import SkillLoader
 from src.infrastructure.sound_manager import SoundManager
 from src.domain.services import SkillService, MonsterService
 from src.domain.job_groups import (
-    build_template_overrides, collapse_key, is_group_collapsed as _resolve_group_collapsed,
+    apply_custom_order, build_template_overrides, collapse_key,
+    is_group_collapsed as _resolve_group_collapsed, move_before, sort_sections,
 )
 from src.ui.skill_pixmap_cache import SkillPixmapCache
 from src.ui.hotkey_manager import HotkeyManager
@@ -798,6 +799,9 @@ class AppCoreMixin:
             "cooldown_overrides": {},
             # 空 = 全部套預設折疊規則（玩家職業分組折疊、共通展開）
             "collapsed_groups": {},
+            # 空 = 預設順序（職業順序 + config.json 順序）
+            "group_order": {},
+            "skill_order": {},
         }
 
     # --------------------------------------------------
@@ -824,6 +828,48 @@ class AppCoreMixin:
             collapse_key(category, subcategory), collapsed
         )
         self.auto_save_current_profile()
+
+    # --------------------------------------------------
+    # 技能頁拖曳排序（同時決定倒數小窗的排列順序）
+    # --------------------------------------------------
+
+    def get_skill_sections(self, category: str) -> list[tuple[str, list[str]]]:
+        """某分類的分組與卡片順序 [(subcategory, [skill_id, ...])]
+
+        預設＝職業順序 + config.json 順序，再套當前 profile 的拖曳排序。
+        技能頁與 WindowManager 共用，確保兩邊順序一致。
+        """
+        categories = self.skill_manager.get_categories(category) or {}
+        sections = sort_sections(category, [(sub, list(ids)) for sub, ids in categories.items()])
+        return apply_custom_order(
+            category, sections,
+            self.skill_service.get_group_order(),
+            self.skill_service.get_skill_order(),
+        )
+
+    def move_skill_group(self, category: str, subcategory: str,
+                         before: str | None) -> None:
+        """把分組拖到 before 分組前面（None = 最後），存回 profile 並重排小窗"""
+        names = [sub for sub, _ in self.get_skill_sections(category)]
+        new = move_before(names, subcategory, before)
+        if new == names:
+            return
+        self.skill_service.set_group_order(category, new)
+        self._after_order_changed()
+
+    def move_skill_card(self, category: str, subcategory: str, skill_id: str,
+                        before: str | None) -> None:
+        """把卡片拖到同分組 before 卡片前面（None = 最後），存回 profile 並重排小窗"""
+        ids = dict(self.get_skill_sections(category)).get(subcategory, [])
+        new = move_before(ids, skill_id, before)
+        if new == ids:
+            return
+        self.skill_service.set_skill_order(collapse_key(category, subcategory), new)
+        self._after_order_changed()
+
+    def _after_order_changed(self) -> None:
+        self.auto_save_current_profile()
+        self._refresh_window_slots()
 
     def _apply_job_template(self, state: dict, template: str) -> None:
         """把職業範本套到新 profile state（就地修改）

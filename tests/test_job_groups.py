@@ -1,4 +1,4 @@
-"""job_groups：分組排序 / 預設折疊規則 / 職業範本"""
+"""job_groups：分組排序 / 預設折疊規則 / 職業範本 / 拖曳排序"""
 
 import json
 from pathlib import Path
@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 
 from src.domain.job_groups import (
-    JOB_TEMPLATES, PLAYER_GROUP_ORDER, build_template_overrides,
-    is_group_collapsed, sort_sections,
+    JOB_TEMPLATES, PLAYER_GROUP_ORDER, apply_custom_order, build_template_overrides,
+    is_group_collapsed, move_before, sort_sections,
 )
 
 
@@ -65,3 +65,52 @@ def test_templates_reference_existing_groups_and_skills():
         for sid in tpl["buffs"]:
             assert sid in player, (name, sid)
             assert player[sid]["subcategory"] in tpl["groups"], (name, sid)
+
+
+# ── 拖曳排序 ─────────────────────────────────────────────
+
+_SECTIONS = [("共通", ["maple", "hs"]), ("主教", ["heal", "bless", "door"])]
+
+
+def test_apply_custom_order_without_custom_keeps_default():
+    assert apply_custom_order("player", _SECTIONS, None, None) == _SECTIONS
+    assert apply_custom_order("player", _SECTIONS, {}, {}) == _SECTIONS
+
+
+def test_apply_custom_order_groups_and_cards():
+    out = apply_custom_order(
+        "player", _SECTIONS,
+        {"player": ["主教", "共通"]},
+        {"player:主教": ["door", "heal", "bless"]},
+    )
+    assert out == [("主教", ["door", "heal", "bless"]), ("共通", ["maple", "hs"])]
+
+
+def test_apply_custom_order_new_and_stale_ids():
+    """自訂清單沒有的（新版新增）接在後面；已不存在的忽略；其他分類的設定不影響"""
+    out = apply_custom_order(
+        "player", _SECTIONS,
+        {"player": ["主教", "已移除分組"], "boss": ["共通"]},
+        {"player:主教": ["bless", "gone"]},
+    )
+    assert out == [("主教", ["bless", "heal", "door"]), ("共通", ["maple", "hs"])]
+
+
+def test_apply_custom_order_does_not_mutate_input():
+    sections = [(sub, list(ids)) for sub, ids in _SECTIONS]
+    apply_custom_order("player", sections, {"player": ["主教"]},
+                       {"player:主教": ["door"]})
+    assert sections == _SECTIONS
+
+
+@pytest.mark.parametrize("item, before, expected", [
+    ("c", "a", ["c", "a", "b"]),       # 往前
+    ("a", "c", ["b", "a", "c"]),       # 往後
+    ("a", None, ["b", "c", "a"]),      # 移到最後
+    ("a", "a", ["a", "b", "c"]),       # 放回自己 → 不變
+    ("a", "b", ["a", "b", "c"]),       # 放在原本下一個前面 → 不變
+    ("x", "a", ["a", "b", "c"]),       # 不存在的 item → 不變
+    ("a", "zz", ["b", "c", "a"]),      # before 不存在 → 最後
+])
+def test_move_before(item, before, expected):
+    assert move_before(["a", "b", "c"], item, before) == expected

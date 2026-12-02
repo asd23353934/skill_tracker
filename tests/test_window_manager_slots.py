@@ -142,3 +142,16 @@ def test_failed_window_does_not_leave_gap(wm):
     _open(wm, "arrow")
     assert wm._layout_indices() == {"arrow": 0}
 
+
+def test_slot_order_uses_app_sections_when_available(wm):
+    """app 有 get_skill_sections（含拖曳排序）時，小窗順序跟它走"""
+    from src.domain.job_groups import apply_custom_order, sort_sections
+
+    def get_sections(category):
+        sections = sort_sections(
+            category, list(wm.app.skill_manager.get_categories(category).items()))
+        return apply_custom_order(category, sections,
+                                  {"player": ["箭神", "主教", "共通"]}, {})
+
+    wm.app.get_skill_sections = get_sections
+    assert wm._slot_ids()[:3] == ["arrow", "bless", "maple"]
