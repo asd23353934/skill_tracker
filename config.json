@@ -473,6 +473,406 @@
       "subcategory": "閃雷悍將"
     },
     {
+      "id": "共通-英雄的回響",
+      "name": "英雄的回響",
+      "icon": "共通-英雄的回響.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "共通"
+    },
+    {
+      "id": "劍士共通-格擋",
+      "name": "格擋",
+      "icon": "劍士共通-格擋.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "劍士共通"
+    },
+    {
+      "id": "英雄-虎咆哮",
+      "name": "虎咆哮",
+      "icon": "英雄-虎咆哮.png",
+      "cooldown": 10,
+      "category": "player",
+      "subcategory": "英雄"
+    },
+    {
+      "id": "英雄-防禦消除",
+      "name": "防禦消除",
+      "icon": "英雄-防禦消除.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "英雄"
+    },
+    {
+      "id": "英雄-鬥氣集中",
+      "name": "鬥氣集中",
+      "icon": "英雄-鬥氣集中.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "英雄"
+    },
+    {
+      "id": "聖騎士-寒冰之棍",
+      "name": "寒冰之棍",
+      "icon": "聖騎士-寒冰之棍.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "聖騎士"
+    },
+    {
+      "id": "聖騎士-烈焰之棍",
+      "name": "烈焰之棍",
+      "icon": "聖騎士-烈焰之棍.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "聖騎士"
+    },
+    {
+      "id": "聖騎士-雷鳴之棍",
+      "name": "雷鳴之棍",
+      "icon": "聖騎士-雷鳴之棍.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "聖騎士"
+    },
+    {
+      "id": "聖騎士-聖靈之棍",
+      "name": "聖靈之棍",
+      "icon": "聖騎士-聖靈之棍.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "聖騎士"
+    },
+    {
+      "id": "聖騎士-鬼神之擊",
+      "name": "鬼神之擊",
+      "icon": "聖騎士-鬼神之擊.png",
+      "cooldown": 30,
+      "category": "player",
+      "subcategory": "聖騎士"
+    },
+    {
+      "id": "黑騎士-龍之魂",
+      "name": "龍之魂",
+      "icon": "黑騎士-龍之魂.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "黑騎士"
+    },
+    {
+      "id": "法師共通-極速詠唱",
+      "name": "極速詠唱",
+      "icon": "法師共通-極速詠唱.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "法師共通"
+    },
+    {
+      "id": "火毒-毒霧",
+      "name": "毒霧",
+      "icon": "火毒-毒霧.png",
+      "cooldown": 40,
+      "category": "player",
+      "subcategory": "火毒"
+    },
+    {
+      "id": "火毒-火毒合擊",
+      "name": "火毒合擊",
+      "icon": "火毒-火毒合擊.png",
+      "cooldown": 40,
+      "category": "player",
+      "subcategory": "火毒"
+    },
+    {
+      "id": "火毒-致命毒霧",
+      "name": "致命毒霧",
+      "icon": "火毒-致命毒霧.png",
+      "cooldown": 40,
+      "category": "player",
+      "subcategory": "火毒"
+    },
+    {
+      "id": "火毒-劇毒麻痺",
+      "name": "劇毒麻痺",
+      "icon": "火毒-劇毒麻痺.png",
+      "cooldown": 15,
+      "category": "player",
+      "subcategory": "火毒"
+    },
+    {
+      "id": "火毒-召喚冰魔",
+      "name": "召喚冰魔",
+      "icon": "火毒-召喚冰魔.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "火毒"
+    },
+    {
+      "id": "冰雷-冰雷合擊",
+      "name": "冰雷合擊",
+      "icon": "冰雷-冰雷合擊.png",
+      "cooldown": 2,
+      "category": "player",
+      "subcategory": "冰雷"
+    },
+    {
+      "id": "冰雷-召喚火炎神",
+      "name": "召喚火炎神",
+      "icon": "冰雷-召喚火炎神.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "冰雷"
+    },
+    {
+      "id": "主教-喚化術",
+      "name": "喚化術",
+      "icon": "主教-喚化術.png",
+      "cooldown": 20,
+      "category": "player",
+      "subcategory": "主教"
+    },
+    {
+      "id": "主教-聖龍召喚",
+      "name": "聖龍召喚",
+      "icon": "主教-聖龍召喚.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "主教"
+    },
+    {
+      "id": "主教-召喚神龍",
+      "name": "召喚神龍",
+      "icon": "主教-召喚神龍.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "主教"
+    },
+    {
+      "id": "主教-聖盾護鎧",
+      "name": "聖盾護鎧",
+      "icon": "主教-聖盾護鎧.png",
+      "cooldown": 75,
+      "category": "player",
+      "subcategory": "主教"
+    },
+    {
+      "id": "弓箭手共通-替身術",
+      "name": "替身術",
+      "icon": "弓箭手共通-替身術.png",
+      "cooldown": 60,
+      "category": "player",
+      "subcategory": "弓箭手共通"
+    },
+    {
+      "id": "箭神-烈火箭",
+      "name": "烈火箭",
+      "icon": "箭神-烈火箭.png",
+      "cooldown": 6,
+      "category": "player",
+      "subcategory": "箭神"
+    },
+    {
+      "id": "箭神-銀鷹召喚",
+      "name": "銀鷹召喚",
+      "icon": "箭神-銀鷹召喚.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "箭神"
+    },
+    {
+      "id": "箭神-牽制射擊",
+      "name": "牽制射擊",
+      "icon": "箭神-牽制射擊.png",
+      "cooldown": 15,
+      "category": "player",
+      "subcategory": "箭神"
+    },
+    {
+      "id": "神射手-寒冰箭",
+      "name": "寒冰箭",
+      "icon": "神射手-寒冰箭.png",
+      "cooldown": 3,
+      "category": "player",
+      "subcategory": "神射手"
+    },
+    {
+      "id": "神射手-金鷹召喚",
+      "name": "金鷹召喚",
+      "icon": "神射手-金鷹召喚.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "神射手"
+    },
+    {
+      "id": "盜賊共通-隱身術",
+      "name": "隱身術",
+      "icon": "盜賊共通-隱身術.png",
+      "cooldown": 10,
+      "category": "player",
+      "subcategory": "盜賊共通"
+    },
+    {
+      "id": "夜使者-影分身",
+      "name": "影分身",
+      "icon": "夜使者-影分身.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "夜使者"
+    },
+    {
+      "id": "夜使者-影網術",
+      "name": "影網術",
+      "icon": "夜使者-影網術.png",
+      "cooldown": 8,
+      "category": "player",
+      "subcategory": "夜使者"
+    },
+    {
+      "id": "夜使者-無形鏢",
+      "name": "無形鏢",
+      "icon": "夜使者-無形鏢.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "夜使者"
+    },
+    {
+      "id": "暗影神偷-勇者掠奪術",
+      "name": "勇者掠奪術",
+      "icon": "暗影神偷-勇者掠奪術.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "暗影神偷"
+    },
+    {
+      "id": "暗影神偷-楓幣護盾",
+      "name": "楓幣護盾",
+      "icon": "暗影神偷-楓幣護盾.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "暗影神偷"
+    },
+    {
+      "id": "暗影神偷-血魔轉換",
+      "name": "血魔轉換",
+      "icon": "暗影神偷-血魔轉換.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "暗影神偷"
+    },
+    {
+      "id": "暗影神偷-煙霧彈",
+      "name": "煙霧彈",
+      "icon": "暗影神偷-煙霧彈.png",
+      "cooldown": 300,
+      "category": "player",
+      "subcategory": "暗影神偷"
+    },
+    {
+      "id": "拳霸-蓄能激發",
+      "name": "蓄能激發",
+      "icon": "拳霸-蓄能激發.png",
+      "cooldown": 50,
+      "category": "player",
+      "subcategory": "拳霸"
+    },
+    {
+      "id": "拳霸-時間置換",
+      "name": "時間置換",
+      "icon": "拳霸-時間置換.png",
+      "cooldown": 1200,
+      "category": "player",
+      "subcategory": "拳霸"
+    },
+    {
+      "id": "槍神-海鷗突擊隊",
+      "name": "海鷗突擊隊",
+      "icon": "槍神-海鷗突擊隊.png",
+      "cooldown": 5,
+      "category": "player",
+      "subcategory": "槍神"
+    },
+    {
+      "id": "烈焰巫師-魔力爪",
+      "name": "魔力爪",
+      "icon": "烈焰巫師-魔力爪.png",
+      "cooldown": 20,
+      "category": "player",
+      "subcategory": "烈焰巫師"
+    },
+    {
+      "id": "烈焰巫師-烈焰箭",
+      "name": "烈焰箭",
+      "icon": "烈焰巫師-烈焰箭.png",
+      "cooldown": 20,
+      "category": "player",
+      "subcategory": "烈焰巫師"
+    },
+    {
+      "id": "烈焰巫師-火焰吐息",
+      "name": "火焰吐息",
+      "icon": "烈焰巫師-火焰吐息.png",
+      "cooldown": 10,
+      "category": "player",
+      "subcategory": "烈焰巫師"
+    },
+    {
+      "id": "烈焰巫師-火牢術屏障",
+      "name": "火牢術屏障",
+      "icon": "烈焰巫師-火牢術屏障.png",
+      "cooldown": 40,
+      "category": "player",
+      "subcategory": "烈焰巫師"
+    },
+    {
+      "id": "烈焰巫師-火流星",
+      "name": "火流星",
+      "icon": "烈焰巫師-火流星.png",
+      "cooldown": 5,
+      "category": "player",
+      "subcategory": "烈焰巫師"
+    },
+    {
+      "id": "烈焰巫師-火風暴",
+      "name": "火風暴",
+      "icon": "烈焰巫師-火風暴.png",
+      "cooldown": 5,
+      "category": "player",
+      "subcategory": "烈焰巫師"
+    },
+    {
+      "id": "破風使者-替身術",
+      "name": "替身術",
+      "icon": "破風使者-替身術.png",
+      "cooldown": 60,
+      "category": "player",
+      "subcategory": "破風使者"
+    },
+    {
+      "id": "暗夜行者-隱身術",
+      "name": "隱身術",
+      "icon": "暗夜行者-隱身術.png",
+      "cooldown": 10,
+      "category": "player",
+      "subcategory": "暗夜行者"
+    },
+    {
+      "id": "暗夜行者-影網術",
+      "name": "影網術",
+      "icon": "暗夜行者-影網術.png",
+      "cooldown": 8,
+      "category": "player",
+      "subcategory": "暗夜行者"
+    },
+    {
+      "id": "暗夜行者-毒炸彈",
+      "name": "毒炸彈",
+      "icon": "暗夜行者-毒炸彈.png",
+      "cooldown": 15,
+      "category": "player",
+      "subcategory": "暗夜行者"
+    },
+    {
       "id": "20130907185517a4d-普通拉圖斯",
       "name": "反盾",
       "icon": "20130907185517a4d.png",
@@ -780,7 +1180,7 @@
     },
     {
       "id": "Snipaste_2026-01-03_00-30-56",
-      "name": "漫天花語",
+      "name": "漫天花雨",
       "icon": "Snipaste_2026-01-03_00-30-56.png",
       "cooldown": 600,
       "category": "item",
@@ -863,6 +1263,94 @@
       "name": "HT加倍",
       "icon": "HT加倍.png",
       "cooldown": 3600,
+      "category": "item",
+      "subcategory": "道具"
+    },
+    {
+      "id": "snow-crystal-stack",
+      "name": "可疊加的飄雪結晶",
+      "icon": "Snipaste_2026-01-03_00-29-33.png",
+      "cooldown": 600,
+      "category": "item",
+      "subcategory": "道具"
+    },
+    {
+      "id": "attack-pill",
+      "name": "攻擊藥丸",
+      "icon": "攻擊藥丸.png",
+      "cooldown": 600,
+      "category": "item",
+      "subcategory": "道具"
+    },
+    {
+      "id": "magic-pill",
+      "name": "魔力藥丸",
+      "icon": "魔力藥丸.png",
+      "cooldown": 600,
+      "category": "item",
+      "subcategory": "道具"
+    },
+    {
+      "id": "sweet-potion",
+      "name": "甜蜜藥水",
+      "icon": "甜蜜藥水.png",
+      "cooldown": 1800,
+      "category": "item",
+      "subcategory": "道具"
+    },
+    {
+      "id": "sweet-potion-2",
+      "name": "甜蜜藥水2",
+      "icon": "甜蜜藥水2.png",
+      "cooldown": 1800,
+      "category": "item",
+      "subcategory": "道具"
+    },
+    {
+      "id": "mystic-speed-potion",
+      "name": "神秘速度提升藥水",
+      "icon": "神秘速度提升藥水.png",
+      "cooldown": 600,
+      "category": "item",
+      "subcategory": "道具"
+    },
+    {
+      "id": "life-protection",
+      "name": "生命的庇護",
+      "icon": "生命的庇護.png",
+      "cooldown": 300,
+      "category": "item",
+      "subcategory": "道具"
+    },
+    {
+      "id": "exp-x2-10m",
+      "name": "經驗加倍(10分)",
+      "icon": "經驗加倍.png",
+      "cooldown": 600,
+      "category": "item",
+      "subcategory": "道具"
+    },
+    {
+      "id": "exp-x2-20m",
+      "name": "經驗加倍(20分)",
+      "icon": "經驗加倍.png",
+      "cooldown": 1200,
+      "category": "item",
+      "subcategory": "道具"
+    },
+    {
+      "id": "drop-x2-10m",
+      "name": "掉寶加倍(10分)",
+      "icon": "掉寶加倍.png",
+      "cooldown": 600,
+      "category": "item",
+      "subcategory": "道具"
+    },
+    {
+      "id": "drop-x2-20m",
+      "name": "掉寶加倍(20分)",
+      "icon": "掉寶加倍.png",
+      "cooldown": 1200,
       "category": "item",
       "subcategory": "道具"
     }
