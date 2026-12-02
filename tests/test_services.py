@@ -460,3 +460,30 @@ def test_alert_enabled_unknown_skill_returns_false():
     """未知 skill_id（loader 找不到）fallback 走 False"""
     svc = _make_service_mixed_categories()
     assert svc.is_alert_enabled("nonexistent") is False
+
+
+def test_custom_order_roundtrip_and_reset():
+    """拖曳排序：設定 → serialize → 重新載入一致；reset 清空"""
+    svc = _make_service()
+    svc.set_group_order("player", ["主教", "共通"])
+    svc.set_skill_order("player:主教", ["b", "a"])
+    out = svc.serialize_to_dict()
+    assert out["group_order"] == {"player": ["主教", "共通"]}
+    assert out["skill_order"] == {"player:主教": ["b", "a"]}
+    svc2 = _make_service()
+    svc2.load_from_profile(out)
+    assert svc2.get_group_order() == out["group_order"]
+    assert svc2.get_skill_order() == out["skill_order"]
+    svc2.reset_all_to_defaults()
+    assert svc2.get_group_order() == {} and svc2.get_skill_order() == {}
+
+
+def test_custom_order_sanitized_on_load():
+    """手改壞的 group_order / skill_order：非 list 的鍵丟棄、清單內非字串丟棄"""
+    svc = _make_service()
+    svc.load_from_profile({
+        "group_order": {"player": ["主教", 3, None], "boss": "扎昆"},
+        "skill_order": ["player:主教"],
+    })
+    assert svc.get_group_order() == {"player": ["主教"]}
+    assert svc.get_skill_order() == {}

@@ -14,35 +14,53 @@
 篩選（搜尋 / 只看已設定，由 SkillPageV2 傳入 predicate）：
 - 有命中的分組暫時以展開顯示、只顯示命中卡片；無命中分組整組隱藏
 - 暫時展開不寫回 profile；清除篩選後回到持久折疊狀態
+
+拖曳排序（順序同時決定倒數小窗的排列，見 app.get_skill_sections）：
+- 卡片左側把手：只能在同一分組內移動
+- 分組標題：按住拖曳移動整個分組（點一下仍是展開 / 收合）
+- 只在顯示中的項目之間比對插入點；篩選隱藏的項目維持原本相對位置
+- 放下後呼叫 app.move_skill_card / move_skill_group 存回 profile，欄位就地重排（不 rebuild）
 """
 
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
-    QWidget, QFrame, QHBoxLayout, QVBoxLayout, QLabel, QScrollArea,
+    QApplication, QWidget, QFrame, QHBoxLayout, QVBoxLayout, QLabel, QScrollArea,
 )
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt, Signal, QTimer
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import Qt, Signal, QTimer, QMimeData, QPoint
+from PySide6.QtGui import QCursor, QDrag, QIcon, QPainter, QPixmap
 
 from src.ui_v2.theme_v2 import V2Theme as T
 from src.ui_v2.components import Card, IconBadge, StatusChip, icon_button
 from src.ui_v2.lucide import lucide_pixmap
-from src.ui_v2.pages.skill_card_v2 import CARD_MIN_W, SkillCardV2
+from src.ui_v2.pages.skill_card_v2 import CARD_MIN_W, DragHandle, SkillCardV2
+
+# 拖曳資料格式：payload = "<category>\n<subcategory>[\n<skill_id>]"
+MIME_CARD  = "application/x-skilltracker-card"
+MIME_GROUP = "application/x-skilltracker-group"
+
+_AUTO_SCROLL_EDGE = 36     # 距捲動區上下緣多近開始自動捲動（px）
+_AUTO_SCROLL_STEP = 14     # 每次自動捲動距離（px）
 
 
 class _GroupHeader(QWidget):
-    """可點擊的子分類標題：chevron + 名稱 + 數量 + 橫線"""
+    """可點擊 / 可拖曳的子分類標題：chevron + 名稱 + 數量 + 橫線 + 把手
+
+    點一下（放開時沒移動）＝展開 / 收合；按住移動超過系統拖曳距離＝拖曳分組。
+    """
 
     toggled = Signal()
+    drag_requested = Signal()
 
     CHEVRON_SIZE = 12
 
     def __init__(self, name: str, count: int, collapsed: bool, parent=None):
         super().__init__(parent)
+        self._press_pos: QPoint | None = None
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("點擊展開 / 收合")
+        self.setToolTip("點擊展開 / 收合；按住拖曳可調整分組順序")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setObjectName("group_header")
         self.setStyleSheet(
@@ -71,6 +89,10 @@ class _GroupHeader(QWidget):
         line.setStyleSheet(f"background: {T.BORDER_SOFT}; border: none;")
         h.addWidget(line, 1)
 
+        # 視覺提示可拖曳；整條標題都能拖，把手本身也行
+        h.addWidget(DragHandle(self.drag_requested.emit,
+                               "按住拖曳，調整分組順序（倒數小窗也照這個順序排）"))
+
         self.set_collapsed(collapsed)
 
     def set_collapsed(self, collapsed: bool):
@@ -82,10 +104,52 @@ class _GroupHeader(QWidget):
 
     def mousePressEvent(self, e):  # noqa: N802
         if e.button() == Qt.MouseButton.LeftButton:
-            self.toggled.emit()
+            self._press_pos = e.position().toPoint()
             e.accept()
             return
         super().mousePressEvent(e)
+
+    def mouseMoveEvent(self, e):  # noqa: N802
+        if (self._press_pos is not None
+                and e.buttons() & Qt.MouseButton.LeftButton
+                and (e.position().toPoint() - self._press_pos).manhattanLength()
+                >= QApplication.startDragDistance()):
+            self._press_pos = None
+            self.drag_requested.emit()
+            e.accept()
+            return
+        super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e):  # noqa: N802
+        pressed = self._press_pos is not None
+        self._press_pos = None
+        if (pressed and e.button() == Qt.MouseButton.LeftButton
+                and self.rect().contains(e.position().toPoint())):
+            self.toggled.emit()
+            e.accept()
+            return
+        super().mouseReleaseEvent(e)
+
+
+class _DropArea(QWidget):
+    """欄位捲動內容：接收拖放事件並轉給 SkillColumnV2 處理"""
+
+    def __init__(self, column: SkillColumnV2):
+        super().__init__()
+        self._column = column
+        self.setAcceptDrops(True)
+
+    def dragEnterEvent(self, e):  # noqa: N802
+        self._column._on_drag_move(e)
+
+    def dragMoveEvent(self, e):  # noqa: N802
+        self._column._on_drag_move(e)
+
+    def dragLeaveEvent(self, e):  # noqa: N802
+        self._column._end_drag_feedback()
+
+    def dropEvent(self, e):  # noqa: N802
+        self._column._on_drop(e)
 
 
 class _Group:
@@ -175,8 +239,10 @@ class SkillColumnV2(Card):
         )
         self._scroll = scroll
 
-        inner = QWidget()
+        inner = _DropArea(self)
+        self._inner = inner
         v = QVBoxLayout(inner)
+        self._inner_layout = v
         v.setContentsMargins(0, 0, T.S_XS, 0)
         v.setSpacing(T.S_SM)
 
@@ -191,11 +257,13 @@ class SkillColumnV2(Card):
                     continue
                 card = SkillCardV2(inner, self.app, sid, meta, accent)
                 card.setVisible(not collapsed)
+                card.drag_requested.connect(self._start_card_drag)
                 v.addWidget(card)
                 self.cards[sid] = card
                 group_cards.append(card)
             group = _Group(sub_name, header, group_cards, collapsed)
             header.toggled.connect(lambda g=group: self._on_header_toggled(g))
+            header.drag_requested.connect(lambda g=group: self._start_group_drag(g))
             self._groups.append(group)
         # 篩選後整欄沒有命中時的提示（平常隱藏）
         self._empty_hint = T.make_label("沒有符合的技能", T.FONT_CAPTION)
@@ -207,6 +275,17 @@ class SkillColumnV2(Card):
 
         scroll.setWidget(inner)
         L.addWidget(scroll, 1)
+
+        # 拖曳插入位置提示線（不在 layout 內，絕對定位）
+        self._drop_line = QFrame(inner)
+        self._drop_line.setFixedHeight(2)
+        self._drop_line.setStyleSheet(f"background: {accent}; border: none;")
+        self._drop_line.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._drop_line.hide()
+        self._auto_scroll_dir = 0
+        self._auto_scroll_timer = QTimer(self)
+        self._auto_scroll_timer.setInterval(30)
+        self._auto_scroll_timer.timeout.connect(self._auto_scroll_tick)
 
     # --------------------------------------------------
     # 折疊
@@ -254,6 +333,196 @@ class SkillColumnV2(Card):
             self._render_group(g)
             if changed and callable(fn):
                 fn(self.category, g.name, collapsed)
+
+    # --------------------------------------------------
+    # 拖曳排序
+    # --------------------------------------------------
+    def _group_of(self, skill_id: str) -> _Group | None:
+        card = self.cards.get(skill_id)
+        for g in self._groups:
+            if card in g.cards:
+                return g
+        return None
+
+    @staticmethod
+    def _drag_pixmap(widget: QWidget) -> QPixmap:
+        """拖曳中跟著游標的半透明縮圖"""
+        src = widget.grab()
+        pix = QPixmap(src.size())
+        pix.setDevicePixelRatio(src.devicePixelRatio())
+        pix.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pix)
+        p.setOpacity(0.75)
+        p.drawPixmap(0, 0, src)
+        p.end()
+        return pix
+
+    def _exec_drag(self, mime_type: str, payload: str, widget: QWidget):
+        """啟動 QDrag（阻塞到放下 / 取消為止）"""
+        mime = QMimeData()
+        mime.setData(mime_type, payload.encode("utf-8"))
+        drag = QDrag(widget)
+        drag.setMimeData(mime)
+        drag.setPixmap(self._drag_pixmap(widget))
+        drag.setHotSpot(widget.mapFromGlobal(QCursor.pos()))
+        try:
+            drag.exec(Qt.DropAction.MoveAction)
+        finally:
+            self._end_drag_feedback()
+
+    def _start_card_drag(self, skill_id: str):
+        group = self._group_of(skill_id)
+        if group is None:
+            return
+        self._exec_drag(MIME_CARD, f"{self.category}\n{group.name}\n{skill_id}",
+                        self.cards[skill_id])
+
+    def _start_group_drag(self, group: _Group):
+        self._exec_drag(MIME_GROUP, f"{self.category}\n{group.name}", group.header)
+
+    def _parse_drag(self, mime: QMimeData) -> tuple[str, list[str]] | None:
+        """回傳 (mime 類型, payload 欄位)；不是本欄可接受的拖曳回 None"""
+        for kind in (MIME_CARD, MIME_GROUP):
+            if mime.hasFormat(kind):
+                parts = bytes(mime.data(kind).data()).decode("utf-8").split("\n")
+                if parts and parts[0] == self.category:
+                    return kind, parts
+        return None
+
+    def _drop_target(self, kind: str, parts: list[str], y: int
+                     ) -> tuple[str | None, int] | None:
+        """依游標 y（_inner 座標）算插入點
+
+        Returns:
+            (before, line_y)：before = 插在哪個項目前（None = 最後）、line_y = 提示線位置；
+            無法放置時回 None
+        """
+        gap = self._inner_layout.spacing()
+        if kind == MIME_CARD:
+            group = next((g for g in self._groups if g.name == parts[1]), None)
+            if group is None or len(parts) < 3:
+                return None
+            visible = [c for c in group.cards if c.isVisible()]
+            if not visible:
+                return None
+            for c in visible:
+                geo = c.geometry()
+                if y < geo.center().y():
+                    return c.skill_id, geo.top() - gap // 2 - 1
+            # 放在最後一張顯示中卡片之後 → 插到它在完整清單裡的下一張前面
+            last = visible[-1]
+            idx = group.cards.index(last)
+            nxt = group.cards[idx + 1].skill_id if idx + 1 < len(group.cards) else None
+            return nxt, last.geometry().bottom() + gap // 2
+        # 分組：以標題中線判斷；落在某分組的卡片區 → 插到下一個分組前
+        shown = [g for g in self._groups if g.header.isVisible()]
+        if not shown:
+            return None
+        for g in shown:
+            geo = g.header.geometry()
+            if y < geo.center().y():
+                return g.name, geo.top() - gap // 2 - 1
+        last = shown[-1]
+        bottom = last.header.geometry().bottom()
+        for c in last.cards:
+            if c.isVisible():
+                bottom = max(bottom, c.geometry().bottom())
+        idx = self._groups.index(last)
+        nxt = self._groups[idx + 1].name if idx + 1 < len(self._groups) else None
+        return nxt, bottom + gap // 2
+
+    def _on_drag_move(self, e):
+        parsed = self._parse_drag(e.mimeData())
+        if parsed is None:
+            e.ignore()
+            self._end_drag_feedback()
+            return
+        y = int(e.position().y())
+        target = self._drop_target(*parsed, y)
+        if target is None:
+            e.ignore()
+            self._drop_line.hide()
+            return
+        e.setDropAction(Qt.DropAction.MoveAction)
+        e.accept()
+        # 插在第一個項目前時線會落到負座標（看不見）→ 夾在內容頂端
+        line_y = max(0, target[1])
+        self._drop_line.setGeometry(0, line_y, self._inner.width() - T.S_XS, 2)
+        self._drop_line.show()
+        self._drop_line.raise_()
+        self._update_auto_scroll(y)
+
+    def _on_drop(self, e):
+        parsed = self._parse_drag(e.mimeData())
+        target = None if parsed is None else self._drop_target(
+            *parsed, int(e.position().y()))
+        self._end_drag_feedback()
+        if parsed is None or target is None:
+            e.ignore()
+            return
+        kind, parts = parsed
+        before, _ = target
+        e.setDropAction(Qt.DropAction.MoveAction)
+        e.accept()
+        if kind == MIME_CARD:
+            fn = getattr(self.app, "move_skill_card", None)
+            if callable(fn):
+                fn(self.category, parts[1], parts[2], before)
+        else:
+            fn = getattr(self.app, "move_skill_group", None)
+            if callable(fn):
+                fn(self.category, parts[1], before)
+        self.relayout_from_app()
+
+    def _end_drag_feedback(self):
+        self._drop_line.hide()
+        self._auto_scroll_dir = 0
+        self._auto_scroll_timer.stop()
+
+    def _update_auto_scroll(self, y: int):
+        """游標靠近捲動區上下緣時持續捲動（拖曳中游標停住也會繼續）"""
+        vp = self._scroll.viewport()
+        vy = self._inner.mapTo(vp, QPoint(0, y)).y()
+        if vy < _AUTO_SCROLL_EDGE:
+            self._auto_scroll_dir = -1
+        elif vy > vp.height() - _AUTO_SCROLL_EDGE:
+            self._auto_scroll_dir = 1
+        else:
+            self._auto_scroll_dir = 0
+        if self._auto_scroll_dir and not self._auto_scroll_timer.isActive():
+            self._auto_scroll_timer.start()
+        elif not self._auto_scroll_dir:
+            self._auto_scroll_timer.stop()
+
+    def _auto_scroll_tick(self):
+        if not self._auto_scroll_dir:
+            self._auto_scroll_timer.stop()
+            return
+        bar = self._scroll.verticalScrollBar()
+        bar.setValue(bar.value() + self._auto_scroll_dir * _AUTO_SCROLL_STEP)
+
+    def relayout_from_app(self):
+        """依 app.get_skill_sections 的最新順序就地重排分組 / 卡片（不重建 widget）"""
+        fn = getattr(self.app, "get_skill_sections", None)
+        if not callable(fn):
+            return
+        sections = fn(self.category)
+        by_name = {g.name: g for g in self._groups}
+        names = [sub for sub, _ in sections if sub in by_name]
+        listed = set(names)
+        groups = [by_name[n] for n in names] + [
+            g for g in self._groups if g.name not in listed]
+        ids_by_group = dict(sections)
+        for g in groups:
+            order = {sid: i for i, sid in enumerate(ids_by_group.get(g.name, []))}
+            g.cards.sort(key=lambda c, o=order: o.get(c.skill_id, len(o)))
+        self._groups = groups
+        v = self._inner_layout
+        widgets = [w for g in groups for w in (g.header, *g.cards)]
+        for w in widgets:
+            v.removeWidget(w)
+        for i, w in enumerate(widgets):
+            v.insertWidget(i, w)
 
     # --------------------------------------------------
     # 篩選 / 跳轉

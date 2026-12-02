@@ -431,7 +431,7 @@ class WindowManager:
         return height + self.V_GAP
 
     def _slot_ids(self) -> list[str]:
-        """小窗的固定排列順序：有設定的技能（依技能頁排列）→ 有設定的怪物
+        """小窗的固定排列順序：有設定的技能（依技能頁排列，含拖曳排序）→ 有設定的怪物
 
         「有設定」= 技能有快捷鍵／常駐／循環（與技能頁「只看已設定」相同），
         怪物有快捷鍵／常駐。顯示中的小窗依此順序緊密排列（見 _layout_indices）。
@@ -443,9 +443,15 @@ class WindowManager:
         if sm is not None and callable(getattr(sm, "get_categories", None)):
             permanent = getattr(app, "skill_permanent", {}) or {}
             loop = getattr(app, "skill_loop", {}) or {}
+            # 與技能頁同一個來源（含拖曳排序）；精簡替身沒有時退回預設順序
+            get_sections = getattr(app, "get_skill_sections", None)
             for category in SLOT_CATEGORY_ORDER:
-                sections = list((sm.get_categories(category) or {}).items())
-                for _sub, skill_ids in sort_sections(category, sections):
+                if callable(get_sections):
+                    ordered = get_sections(category)
+                else:
+                    ordered = sort_sections(
+                        category, list((sm.get_categories(category) or {}).items()))
+                for _sub, skill_ids in ordered:
                     for sid in skill_ids:
                         if ((sm.get_skill(sid) or {}).get("hotkey")
                                 or permanent.get(sid, False)

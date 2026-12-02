@@ -13,9 +13,9 @@
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
-    QWidget, QFrame, QHBoxLayout, QVBoxLayout, QLabel, QPushButton, QCheckBox,
+    QApplication, QWidget, QFrame, QHBoxLayout, QVBoxLayout, QLabel, QPushButton, QCheckBox,
 )
-from PySide6.QtCore import Qt, QPoint, QTimer
+from PySide6.QtCore import Qt, QPoint, QTimer, Signal
 from PySide6.QtGui import QPainter, QColor, QPen, QPolygon
 
 from src.ui_v2.theme_v2 import V2Theme as T
@@ -331,6 +331,59 @@ class SkillIconBadge(QFrame):
 
 
 # ════════════════════════════════════════════════════════════
+# DragHandle — 拖曳把手（技能卡 / 分組標題共用）
+# ════════════════════════════════════════════════════════════
+
+class DragHandle(QLabel):
+    """六點把手：按住移動超過系統拖曳距離就呼叫 on_drag()（由呼叫端啟動 QDrag）"""
+
+    WIDTH = 12
+    ICON = 12
+
+    def __init__(self, on_drag, tooltip: str = "按住拖曳調整順序", parent=None):
+        super().__init__(parent)
+        self._on_drag = on_drag
+        self._press_pos: QPoint | None = None
+        self.setFixedWidth(self.WIDTH)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.setToolTip(tooltip)
+        self.setStyleSheet("background: transparent; border: none;")
+        self._paint(T.TEXT_MUTED)
+
+    def _paint(self, color: str):
+        self.setPixmap(lucide_pixmap("grip-vertical", color, self.ICON, stroke=2.2))
+
+    def enterEvent(self, e):  # noqa: N802
+        self._paint(T.TEXT); super().enterEvent(e)
+
+    def leaveEvent(self, e):  # noqa: N802
+        self._paint(T.TEXT_MUTED); super().leaveEvent(e)
+
+    def mousePressEvent(self, e):  # noqa: N802
+        if e.button() == Qt.MouseButton.LeftButton:
+            self._press_pos = e.position().toPoint()
+            e.accept()
+            return
+        super().mousePressEvent(e)
+
+    def mouseMoveEvent(self, e):  # noqa: N802
+        if (self._press_pos is not None
+                and e.buttons() & Qt.MouseButton.LeftButton
+                and (e.position().toPoint() - self._press_pos).manhattanLength()
+                >= QApplication.startDragDistance()):
+            self._press_pos = None
+            self._on_drag()
+            e.accept()
+            return
+        super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e):  # noqa: N802
+        self._press_pos = None
+        super().mouseReleaseEvent(e)
+
+
+# ════════════════════════════════════════════════════════════
 # SkillCardV2 — 單張技能卡
 # ════════════════════════════════════════════════════════════
 
@@ -339,7 +392,8 @@ ICON_SIZE = 56
 NAME_W    = 60
 LEFT_W    = ICON_SIZE + T.S_SM + NAME_W          # 左欄：圖示 + 名稱
 _ROW_CTRL_W = 28 * 3 + 6 * 2 + 4 + 30            # 第 3 列：常 循 提 + 秒數 pill
-CARD_MIN_W = (T.S_MD + T.S_SM) + T.S_MD + LEFT_W + _ROW_CTRL_W
+_CARD_PAD_L = 2                                   # 左外距（把手已提供視覺留白）
+CARD_MIN_W = (_CARD_PAD_L + T.S_SM) + DragHandle.WIDTH + 2 * T.S_MD + LEFT_W + _ROW_CTRL_W
 """卡片硬性最小寬度：外距 + 左右間距 + 左欄 + 最寬的控制列。
 
 低於這個寬度 Qt 會把右側控制項裁掉，所以 SkillColumnV2 用它設捲動區下限。
@@ -352,6 +406,9 @@ _REGISTRY_KEYS = (
 
 
 class SkillCardV2(QFrame):
+    # 左側把手開始拖曳（skill_id）；SkillColumnV2 接手啟動 QDrag
+    drag_requested = Signal(str)
+
     # 84 + 靜音切換獨立一列（28px）：放同一列會跟常/循/提前 checkbox 搶橫向空間，
     # 窄欄位（預設視窗寬）會被裁掉看不到，得拉寬視窗才看得到 —— 改放新一列，
     # 高度換取寬度不足的問題，任何視窗寬度下都不會被裁切。
@@ -377,8 +434,15 @@ class SkillCardV2(QFrame):
     # --------------------------------------------------
     def _build(self):
         outer = QHBoxLayout(self)
-        outer.setContentsMargins(T.S_MD, T.S_SM, T.S_SM, T.S_SM)
+        outer.setContentsMargins(_CARD_PAD_L, T.S_SM, T.S_SM, T.S_SM)
         outer.setSpacing(T.S_MD)
+
+        # 最左：拖曳把手（同分組內調整順序；順序同時決定倒數小窗的排列）
+        self.drag_handle = DragHandle(
+            lambda: self.drag_requested.emit(self.skill_id),
+            "按住拖曳，調整這個技能在分組內的順序（倒數小窗也照這個順序排）",
+        )
+        outer.addWidget(self.drag_handle)
         # 明確下限，讓欄位／視窗的最小寬度能一路往上傳遞（否則視窗拉窄時右側會被裁掉）
         self.setMinimumWidth(CARD_MIN_W)
 

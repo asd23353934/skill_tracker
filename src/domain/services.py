@@ -65,6 +65,10 @@ class SkillService:
         # 技能頁分組折疊狀態："<category>:<subcategory>" → True(折疊)/False(展開)；
         # 缺鍵由 job_groups.is_group_collapsed 套預設規則
         self._collapsed_groups: dict[str, bool] = {}
+        # 技能頁拖曳排序：category → [subcategory]、"<category>:<subcategory>" → [skill_id]；
+        # 缺鍵沿用預設順序（見 job_groups.apply_custom_order）
+        self._group_order: dict[str, list[str]] = {}
+        self._skill_order: dict[str, list[str]] = {}
 
     # --------------------------------------------------
     # 狀態查詢 (Task 1.2)
@@ -308,6 +312,42 @@ class SkillService:
         """
         self._collapsed_groups[key] = bool(collapsed)
 
+    # --------------------------------------------------
+    # 技能頁拖曳排序
+    # --------------------------------------------------
+
+    def get_group_order(self) -> dict[str, list[str]]:
+        """分組自訂順序 {category: [subcategory, ...]}（複本）"""
+        return {k: list(v) for k, v in self._group_order.items()}
+
+    def get_skill_order(self) -> dict[str, list[str]]:
+        """分組內卡片自訂順序 {"<category>:<subcategory>": [skill_id, ...]}（複本）"""
+        return {k: list(v) for k, v in self._skill_order.items()}
+
+    def set_group_order(self, category: str, subcategories: list[str]) -> None:
+        """設定某分類的分組順序（完整清單）"""
+        self._group_order[category] = [str(x) for x in subcategories]
+
+    def set_skill_order(self, key: str, skill_ids: list[str]) -> None:
+        """設定某分組的卡片順序（完整清單）
+
+        Args:
+            key:       job_groups.collapse_key(category, subcategory)
+            skill_ids: 該分組全部技能 id，依新順序
+        """
+        self._skill_order[key] = [str(x) for x in skill_ids]
+
+    @staticmethod
+    def _sanitize_order_map(raw) -> dict[str, list[str]]:
+        """profile 讀入的 group_order / skill_order 只保留 str → list[str]，其餘丟棄"""
+        if not isinstance(raw, dict):
+            return {}
+        return {
+            k: [x for x in v if isinstance(x, str)]
+            for k, v in raw.items()
+            if isinstance(k, str) and isinstance(v, list)
+        }
+
     @staticmethod
     def _sanitize_collapsed_groups(raw) -> dict[str, bool]:
         """profile 讀入的 collapsed_groups 只保留 str → bool，其餘丟棄（手改壞檔不致誤判）"""
@@ -394,6 +434,8 @@ class SkillService:
             "sound_overrides": self._sound_overrides.copy(),
             "alert_sound_overrides": self._alert_sound_overrides.copy(),
             "collapsed_groups": self._collapsed_groups.copy(),
+            "group_order": self.get_group_order(),
+            "skill_order": self.get_skill_order(),
         }
 
     def load_from_profile(self, profile_data: dict) -> None:
@@ -411,6 +453,8 @@ class SkillService:
         self._collapsed_groups = self._sanitize_collapsed_groups(
             profile_data.get("collapsed_groups")
         )
+        self._group_order = self._sanitize_order_map(profile_data.get("group_order"))
+        self._skill_order = self._sanitize_order_map(profile_data.get("skill_order"))
 
         # 確保所有技能都有預設值
         for skill_id in self._skill_loader.get_all_skills():
@@ -454,6 +498,8 @@ class SkillService:
         self._sound_overrides.clear()
         self._alert_sound_overrides.clear()
         self._collapsed_groups.clear()
+        self._group_order.clear()
+        self._skill_order.clear()
         self._hotkeys.clear()
 
         # 還原 skill_manager 的 runtime 值

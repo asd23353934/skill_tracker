@@ -47,14 +47,14 @@ src/domain/              # 純 Python 領域層（零 Qt 依賴）
   potion_service.py      # 藥水費用計算 / autosave / 紀錄序列化
   exp_table.py           # 經典 pre-Big-Bang 楓之谷每級所需經驗（Lv1–199；Artale 同系）
   exp_service.py         # 升級時間估算（區間經驗 / 需打隻數 / 預估時間）
-  job_groups.py          # 玩家技能職業分組順序 / 分組預設折疊規則 / 新增配置的職業範本
+  job_groups.py          # 玩家技能職業分組順序 / 分組預設折疊規則 / 新增配置的職業範本 / 拖曳排序套用
 src/ui/                  # V1/V2 共用控制層（V1 已下架；保留共用基礎）
   app_core.py            # AppCoreMixin — 提供 V2AppContext 的 domain backing
                          #   技能 / 怪物互動 + profile CRUD + apply_settings + switch_profile + delegates
   dispatcher.py          # Dispatcher — 跨執行緒安全的回呼排程
   skill_pixmap_cache.py  # 技能 QPixmap 多尺寸預載快取
   hotkey_manager.py      # pynput 鍵盤監聽 / 快捷鍵綁定
-  window_manager.py      # 浮動技能視窗生命週期 / 固定順序多排排列（顯示中的小窗依技能頁順序緊密排列，
+  window_manager.py      # 浮動技能視窗生命週期 / 固定順序多排排列（顯示中的小窗依技能頁順序〔含拖曳排序〕緊密排列，
                          #   關閉後往前補位；行距＝小窗實際高度）/ 滑鼠穿透與 Ctrl+Shift 輪詢
   overlay_manager.py     # 浮動圖片視窗管理
   skill_window.py        # 單一技能倒數視窗（QWidget frameless；最後階段文字變色 / hover 資訊 tooltip / 滑鼠穿透切換）
@@ -76,7 +76,7 @@ src/ui_v2/               # V2 UI（正式 UI）
                          #   取代 main_v2 原本只印 console 的 _NoopHeader）
   lucide.py / icons/     # Lucide SVG 圖示載入 + 來源
   pages/
-    skill_page_v2.py / skill_column_v2.py / skill_card_v2.py
+    skill_page_v2.py / skill_column_v2.py / skill_card_v2.py   # 卡片把手 / 分組標題可拖曳排序（同分組內）
     monster_page_v2.py / overlay_page_v2.py /
     potion_page_v2.py / mapleworld_page_v2.py
     exp_calculator_page_v2.py # 經驗值計算器（升級時間估算；純邏輯走 exp_service）

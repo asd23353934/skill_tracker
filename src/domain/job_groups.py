@@ -3,10 +3,12 @@
 
 - PLAYER_GROUP_ORDER：玩家技能欄的分組（subcategory）顯示順序
 - is_group_collapsed：分組折疊狀態解析（profile 明確值優先，缺鍵套預設規則）
+- apply_custom_order / move_before：技能頁拖曳排序（profile 的 group_order / skill_order）
 - JOB_TEMPLATES / build_template_overrides：新增配置時的職業範本
 
 折疊狀態以 collapse_key(category, subcategory) = "<category>:<subcategory>"
-為 key 存在 profile 的 collapsed_groups（見 docs/DATA_FORMAT.md）。
+為 key 存在 profile 的 collapsed_groups；分組內卡片自訂順序 skill_order 也用同一個 key
+（見 docs/DATA_FORMAT.md）。
 """
 
 from __future__ import annotations
@@ -131,6 +133,63 @@ def sort_sections(category: str,
     ]
     indexed.sort(key=lambda t: t[0])
     return [(sub, ids) for _, sub, ids in indexed]
+
+
+def _reorder(items: list[str], custom: list[str] | None) -> list[str]:
+    """依自訂順序排列 items
+
+    custom 內存在於 items 的依 custom 順序在前；不在 custom 的（例如新版新增的技能／分組）
+    依原本順序接在後面；custom 內已不存在的 id 忽略。
+    """
+    if not custom:
+        return list(items)
+    present = set(items)
+    head: list[str] = []
+    seen: set[str] = set()
+    for x in custom:
+        if x in present and x not in seen:
+            head.append(x)
+            seen.add(x)
+    return head + [x for x in items if x not in seen]
+
+
+def apply_custom_order(category: str,
+                       sections: list[tuple[str, list[str]]],
+                       group_order: dict | None,
+                       skill_order: dict | None) -> list[tuple[str, list[str]]]:
+    """把使用者拖曳排序套到分組／卡片上
+
+    Args:
+        category:    分類 key
+        sections:    sort_sections 排好的預設順序
+        group_order: profile 的 group_order（{category: [subcategory, ...]}，可為 None）
+        skill_order: profile 的 skill_order（{collapse_key: [skill_id, ...]}，可為 None）
+
+    Returns:
+        套用後的新 list（輸入不變）
+    """
+    group_order = group_order if isinstance(group_order, dict) else {}
+    skill_order = skill_order if isinstance(skill_order, dict) else {}
+    by_name = dict(sections)
+    names = _reorder([sub for sub, _ in sections], group_order.get(category))
+    return [
+        (sub, _reorder(list(by_name[sub]), skill_order.get(collapse_key(category, sub))))
+        for sub in names
+    ]
+
+
+def move_before(items: list[str], item: str, before: str | None) -> list[str]:
+    """把 item 移到 before 前面（before=None → 移到最後）
+
+    item 不在 items、或 before 就是 item 自己時原樣回傳；before 不在 items 時視同移到最後。
+    """
+    if item not in items or before == item:
+        return list(items)
+    rest = [x for x in items if x != item]
+    if before is None or before not in rest:
+        return rest + [item]
+    i = rest.index(before)
+    return rest[:i] + [item] + rest[i:]
 
 
 def is_group_collapsed(category: str, subcategory: str,

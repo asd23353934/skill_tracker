@@ -505,8 +505,12 @@ class SkillPageV2(QWidget):
     def _collect_sections(self, category_key: str) -> list[tuple[str, list[str]]]:
         """回傳 [(subcategory, [skill_id, ...])]
 
-        玩家欄依 job_groups.PLAYER_GROUP_ORDER 職業順序；其他欄依 config.json 首次出現順序。
+        優先用 app.get_skill_sections（預設順序 + profile 拖曳排序）；
+        沒有該入口的精簡替身退回預設順序：玩家欄依職業順序，其他欄依 config.json 首次出現順序。
         """
+        get_sections = getattr(self.app, "get_skill_sections", None)
+        if callable(get_sections):
+            return get_sections(category_key)
         categories = self.app.skill_manager.get_categories(category_key) or {}
         # dict 在 Python 3.7+ 保留插入順序；SkillLoader 按 config.json 順序建立
         return sort_sections(category_key,
