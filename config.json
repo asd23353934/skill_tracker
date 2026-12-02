@@ -162,7 +162,7 @@
     },
     {
       "id": "holyShield",
-      "name": "神聖護鎧",
+      "name": "聖盾護鎧",
       "icon": "0c2ad4ed-d8e5-4ca5-b0d5-bfe3f4d7e703.jpg",
       "cooldown": 75,
       "category": "player",
@@ -645,14 +645,6 @@
       "name": "召喚神龍",
       "icon": "主教-召喚神龍.png",
       "cooldown": 300,
-      "category": "player",
-      "subcategory": "主教"
-    },
-    {
-      "id": "主教-聖盾護鎧",
-      "name": "聖盾護鎧",
-      "icon": "主教-聖盾護鎧.png",
-      "cooldown": 75,
       "category": "player",
       "subcategory": "主教"
     },
