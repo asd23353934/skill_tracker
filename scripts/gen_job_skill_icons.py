@@ -1,7 +1,7 @@
 """
-產生職業技能 placeholder 圖示（generic geometric，非遊戲版權圖）
+產生技能／道具 placeholder 圖示（generic geometric，非遊戲版權圖）
 
-對 config.json 內每個 player 技能，若 images/<icon> 不存在，產生
+對 config.json 內每個 player 技能與 item 道具，若 images/<icon> 不存在，產生
 32×32 圓角方塊：底色依職業分組（subcategory），中央畫技能名第一個字
 （系統字型微軟正黑體粗體；找不到時退回 Pillow 預設字型）。
 
@@ -37,6 +37,7 @@ GROUP_COLORS = {
     "皇家共通": "#B7950B", "聖魂劍士": "#E59866", "烈焰巫師": "#E74C3C",
     "破風使者": "#2ECC71", "暗夜行者": "#273746", "閃雷悍將": "#2980B9",
 }
+ITEM_COLOR    = "#1F8A70"      # 道具欄（無職業分組）
 DEFAULT_COLOR = "#7F8C8D"
 
 
@@ -66,21 +67,23 @@ def make_icon(text: str, color: str, font) -> Image.Image:
 
 
 def main():
-    """主入口：補齊缺少的 player 技能 placeholder 圖示"""
+    """主入口：補齊缺少的 player 技能 / item 道具 placeholder 圖示"""
     force = "--force" in sys.argv
     cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
     font = _load_font(20)
     made = skipped = 0
-    for s in cfg["skills"]:
-        if s.get("category") != "player":
-            continue
+    entries = [s for s in cfg["skills"] if s.get("category") == "player"]
+    entries += [s for s in cfg.get("items", []) if s.get("category") == "item"]
+    for s in entries:
         sub = s.get("subcategory", "")
         sid = s["id"]
+        colour = ITEM_COLOR if s.get("category") == "item" else GROUP_COLORS.get(
+            sub, DEFAULT_COLOR)
         target = OUT / s["icon"]
         if target.exists() and not (force and _is_owned(sid)):
             skipped += 1
             continue
-        make_icon(s["name"][:1], GROUP_COLORS.get(sub, DEFAULT_COLOR), font).save(target)
+        make_icon(s["name"][:1], colour, font).save(target)
         print(f"  {target.name} saved")
         made += 1
     print(f"DONE — {made} generated, {skipped} skipped (already exist).")

@@ -14,7 +14,7 @@ from __future__ import annotations
 # 玩家欄分組順序：冒險家（劍士 → 法師 → 弓箭手 → 盜賊 → 海盜）→ 皇家騎士團
 PLAYER_GROUP_ORDER: list[str] = [
     "共通",
-    "英雄", "聖騎士", "黑騎士",
+    "劍士共通", "英雄", "聖騎士", "黑騎士",
     "法師共通", "火毒", "冰雷", "主教",
     "弓箭手共通", "箭神", "神射手",
     "盜賊共通", "夜使者", "暗影神偷",
@@ -28,15 +28,15 @@ _ALWAYS_EXPANDED_PLAYER_GROUPS = frozenset({"共通"})
 # 職業範本：groups = 展開的分組；buffs = 預設常駐 + 提前提示的技能 id
 JOB_TEMPLATES: dict[str, dict[str, list[str]]] = {
     "英雄": {
-        "groups": ["共通", "英雄"],
+        "groups": ["共通", "劍士共通", "英雄"],
         "buffs": ["mapleWarrior", "rage", "英雄-鬥氣爆發"],
     },
     "聖騎士": {
-        "groups": ["共通", "聖騎士"],
+        "groups": ["共通", "劍士共通", "聖騎士"],
         "buffs": ["mapleWarrior", "聖騎士-聖騎士防禦"],
     },
     "黑騎士": {
-        "groups": ["共通", "黑騎士"],
+        "groups": ["共通", "劍士共通", "黑騎士"],
         "buffs": ["mapleWarrior", "holyFire"],
     },
     "大魔導士（火、毒）": {
