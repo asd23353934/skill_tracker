@@ -1,4 +1,4 @@
-"""測 WindowManager 的固定位置排列 —— 有設定的技能／怪物各佔一格，不隨按鍵先後跳動"""
+"""測 WindowManager 的小窗排列 —— 依技能頁順序緊密排列，不隨按鍵先後跳動、關閉後往前補位"""
 import os
 
 # _row_stride 會延遲匯入 SkillWindow（PySide6），不需要真的建視窗
@@ -84,47 +84,61 @@ def test_slot_order_follows_skill_page(wm):
     assert wm._slot_ids() == ["maple", "bless", "arrow", "elixir", "m_hot", "m_perm"]
 
 
-def test_position_does_not_depend_on_trigger_order(wm):
-    """先按誰都一樣：同一個技能永遠在同一格"""
+def test_order_does_not_depend_on_trigger_order(wm):
+    """先按誰都一樣：相對順序依技能頁，不依按鍵先後"""
     _open(wm, "arrow")
-    first = _pos(wm, "arrow")
+    assert _pos(wm, "arrow") == (1000, 800)          # 只有它 → 第一格
     _open(wm, "bless")
-    assert _pos(wm, "arrow") == first
-    # 第 3 格（index 2）：col 2 → x = 1000 - 2 * (50 + H_GAP)
-    assert first == (1000 - 2 * (50 + wm.H_GAP), 800)
-    assert _pos(wm, "bless") == (1000 - 1 * (50 + wm.H_GAP), 800)
+    wm.reposition_all()
+    # 主教（祝福）排在箭神前 → 祝福第一格、箭神被往後推
+    assert wm.active_windows["bless"].pos == (1000, 800)
+    assert wm.active_windows["arrow"].pos == (1000 - (50 + wm.H_GAP), 800)
 
 
-def test_closing_other_window_does_not_shift(wm):
-    """別的小窗關掉後不往前遞補"""
+def test_closing_window_fills_forward(wm):
+    """中間的小窗關掉後，後面的往前補位"""
     for wid in ("maple", "bless", "arrow"):
         _open(wm, wid)
     wm.reposition_all()
-    before = wm.active_windows["arrow"].pos
+    assert wm.active_windows["arrow"].pos == (1000 - 2 * (50 + wm.H_GAP), 800)
     del wm.active_windows["bless"]
     wm.window_order.remove("bless")
     wm.reposition_all()
-    assert wm.active_windows["arrow"].pos == before
+    assert wm.active_windows["arrow"].pos == (1000 - (50 + wm.H_GAP), 800)
 
 
-def test_unslotted_windows_follow_all_slots(wm):
-    """沒有固定位置的（點圖示試倒數）接在所有固定位置後面，彼此依出現先後"""
+def test_unslotted_windows_follow_slotted(wm):
+    """沒有排序位置的（點圖示試倒數）接在有排序的後面，彼此依出現先後"""
     _open(wm, "heal")
     _open(wm, "zakum")
-    slots = len(wm._slot_ids())                     # 6
-    idx = wm._layout_indices()
-    assert idx["heal"] == slots
-    assert idx["zakum"] == slots + 1
-    # 超過一排往上疊：index 6 → row 2, col 0
-    assert _pos(wm, "heal") == (1000, 800 - 2 * 100)
-
-
-def test_new_setting_takes_its_slot_and_others_reposition(wm):
-    """幫技能設了快捷鍵 → 它取得固定位置，重排後其他小窗移到各自的新格位"""
     _open(wm, "arrow")
+    idx = wm._layout_indices()
+    assert idx == {"arrow": 0, "heal": 1, "zakum": 2}
+
+
+def test_wraps_to_next_row(wm):
+    """超過一排往上疊"""
+    for wid in ("maple", "bless", "arrow", "elixir"):
+        _open(wm, wid)
     wm.reposition_all()
-    assert wm.active_windows["arrow"].pos == _pos(wm, "arrow")
-    wm.app.skills["heal"]["hotkey"] = "F3"          # 主教的治癒排在祝福前面
+    assert wm.active_windows["elixir"].pos == (1000, 800 - 100)   # index 3 → 第二排
+
+
+def test_new_setting_reorders(wm):
+    """幫技能設了快捷鍵 → 它取得排序位置，重排後依新順序"""
+    _open(wm, "arrow")
+    _open(wm, "heal")
     wm.reposition_all()
-    assert wm._slot_ids()[:4] == ["maple", "heal", "bless", "arrow"]
-    assert wm.active_windows["arrow"].pos == (1000, 800 - 100)   # index 3 → 第二排
+    assert wm.active_windows["heal"].pos == (1000 - (50 + wm.H_GAP), 800)
+    wm.app.skills["heal"]["hotkey"] = "F3"          # 主教排在箭神前
+    wm.reposition_all()
+    assert wm.active_windows["heal"].pos == (1000, 800)
+    assert wm.active_windows["arrow"].pos == (1000 - (50 + wm.H_GAP), 800)
+
+
+def test_failed_window_does_not_leave_gap(wm):
+    """建立失敗留在 window_order 但沒登記的 id 不佔位置"""
+    wm.window_order.append("maple")                  # 沒進 active_windows
+    _open(wm, "arrow")
+    assert wm._layout_indices() == {"arrow": 0}
+

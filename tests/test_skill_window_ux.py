@@ -234,6 +234,8 @@ class _LayoutApp:
 def test_eleventh_window_does_not_overlap_first_row():
     wm = WindowManager(app=_LayoutApp())
     wm.window_order = [f"s{i}" for i in range(11)]
+    # 只有顯示中的小窗會佔位置 → 以假物件登記
+    wm.active_windows = {wid: object() for wid in wm.window_order}
     _, y_first = wm._calculate_position("s0")
     _, y_11th = wm._calculate_position("s10")
     bottom_11th = y_11th + SkillWindow.layout_height(96)
