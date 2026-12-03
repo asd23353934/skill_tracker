@@ -88,6 +88,40 @@ def test_get_sound_override_wins_over_global():
     assert svc.get_sound("a") == "tts_A.wav"
 
 
+def test_custom_voice_text_is_default_when_no_override():
+    """全域自訂語音：沒 override 的技能預設念自訂文字；override 仍優先"""
+    svc = _make_service()
+    svc.voice_texts["a"] = "A好了"
+    svc.alert_voice_texts["a"] = "A快好了"
+    assert svc.get_sound("a") == "tts_A好了.wav"
+    assert svc.get_alert_sound("a") == "tts_A快好了.wav"
+    assert svc.get_sound("b") == "tts_B.wav"          # 其他技能不受影響
+    svc.set_sound_override("a", "tts_A.wav")           # 這個配置明確念名稱
+    assert svc.get_sound("a") == "tts_A.wav"
+    svc.set_sound_override("a", "__mute__")
+    assert svc.get_sound("a") == ""
+
+
+def test_adopt_profile_custom_voices():
+    """v4.18.0 配置裡的自訂語音 → 收為全域；念名稱 / 實體檔 / 全域已有的不收"""
+    svc = _make_service({"c": {"id": "c", "name": "C", "icon": "c.png", "cooldown": 9, "hotkey": ""}})
+    svc.voice_texts["c"] = "全域C"
+    svc.load_from_profile({
+        "sound_overrides": {"a": "tts_A好了.wav", "b": "tts_B.wav", "c": "tts_配置C.wav"},
+        "alert_sound_overrides": {"a": "ding.wav", "b": "tts_B快好了.wav"},
+    })
+    adopted = svc.adopt_profile_custom_voices()
+    assert sorted(adopted) == [("a", "A好了", False), ("b", "B快好了", True)]
+    assert svc.voice_texts == {"a": "A好了", "c": "全域C"}
+    assert svc.alert_voice_texts == {"b": "B快好了"}
+    # 收下的移出配置（跟著全域走），其餘原樣
+    assert svc._sound_overrides == {"b": "tts_B.wav", "c": "tts_配置C.wav"}
+    assert svc._alert_sound_overrides == {"a": "ding.wav"}
+    assert svc.get_sound("a") == "tts_A好了.wav"
+    assert svc.get_alert_sound("b") == "tts_B快好了.wav"
+    assert svc.adopt_profile_custom_voices() == []
+
+
 # ── 互斥規則 ────────────────────────────────────────────────
 
 def test_set_permanent_clears_loop():

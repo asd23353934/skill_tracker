@@ -76,6 +76,8 @@ class ConfigManager:
         "countdown_urgent_color":     True,            # 倒數小窗最後階段文字警示色
         "skill_window_click_through": False,           # 倒數小窗滑鼠穿透（按住 Ctrl+Shift 暫時解除）
         "last_seen_version":    "",                    # 看過「這次更新」的版本；"" = 全新安裝
+        "skill_voice_texts":       {},                 # 技能自訂語音（完成）：skill_id → 文字
+        "skill_alert_voice_texts": {},                 # 技能自訂語音（提前提示）：skill_id → 文字
         "current_profile":      "預設配置",
     }
 
@@ -415,6 +417,33 @@ class ConfigManager:
 
     def set_last_seen_version(self, ver: str) -> None:
         self.set_settings('last_seen_version', str(ver))
+        self.save()
+
+    # ── 技能自訂語音（settings.skill_voice_texts / skill_alert_voice_texts）──
+
+    @staticmethod
+    def _voice_texts_key(alert: bool) -> str:
+        return 'skill_alert_voice_texts' if alert else 'skill_voice_texts'
+
+    def get_skill_voice_texts(self, *, alert: bool) -> dict[str, str]:
+        """技能自訂語音文字 { skill_id: 文字 }（全域、跨配置）；格式不對的項目一律丟棄"""
+        raw = self.get_settings(self._voice_texts_key(alert))
+        if not isinstance(raw, dict):
+            return {}
+        return {
+            sid: text.strip() for sid, text in raw.items()
+            if isinstance(sid, str) and isinstance(text, str) and text.strip()
+        }
+
+    def set_skill_voice_text(self, skill_id: str, text: str, *, alert: bool) -> None:
+        """設定某技能的自訂語音文字；空字串＝移除（回到念技能名稱）"""
+        texts = self.get_skill_voice_texts(alert=alert)
+        text = (text or "").strip()
+        if text:
+            texts[skill_id] = text
+        else:
+            texts.pop(skill_id, None)
+        self.set_settings(self._voice_texts_key(alert), texts)
         self.save()
 
     # ── 複製訊息頁（settings.messages）────────────────────────

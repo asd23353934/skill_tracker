@@ -219,6 +219,9 @@ class AppCoreMixin:
         self.skill_service.alert_before_seconds = self.alert_before_seconds
         self.skill_service.global_sound = self.global_sound
         self.skill_service.global_alert_sound = self.global_alert_sound
+        # 技能自訂語音（全域、跨配置）：配置沒設定音效的技能預設念這段文字
+        self.skill_service.voice_texts = cm.get_skill_voice_texts(alert=False)
+        self.skill_service.alert_voice_texts = cm.get_skill_voice_texts(alert=True)
 
         if profile_data:
             migrated_data = dict(profile_data)
@@ -231,8 +234,34 @@ class AppCoreMixin:
                 for k, v in profile_data.get("alert_sound_overrides", {}).items()
             }
             self.skill_service.load_from_profile(migrated_data)
+            self._adopt_profile_custom_voices()
         else:
             self.skill_service.reset_all_to_defaults()
+
+    def _adopt_profile_custom_voices(self):
+        """v4.18.0 存在配置裡的自訂語音 → 收為全域自訂語音，並寫回設定與配置檔"""
+        adopted = self.skill_service.adopt_profile_custom_voices()
+        if not adopted:
+            return
+        for skill_id, text, alert in adopted:
+            self.config_manager.set_skill_voice_text(skill_id, text, alert=alert)
+        self.auto_save_current_profile()
+
+    def get_skill_voice_text(self, skill_id: str, *, alert: bool) -> str:
+        """技能的全域自訂語音文字；沒設定回空字串"""
+        svc = self.skill_service
+        return (svc.alert_voice_texts if alert else svc.voice_texts).get(skill_id, "")
+
+    def set_skill_voice_text(self, skill_id: str, text: str, *, alert: bool) -> None:
+        """設定技能的全域自訂語音文字（所有配置共用）；空字串＝移除"""
+        self.config_manager.set_skill_voice_text(skill_id, text, alert=alert)
+        svc = self.skill_service
+        texts = svc.alert_voice_texts if alert else svc.voice_texts
+        text = (text or "").strip()
+        if text:
+            texts[skill_id] = text
+        else:
+            texts.pop(skill_id, None)
 
     def _ensure_skill_tts(self):
         """為所有技能預備 TTS 音檔（背景生成，缺檔才生）
@@ -248,6 +277,10 @@ class AppCoreMixin:
             if name:
                 texts.add(name)
                 texts.add(f"{name}準備")
+        # 全域自訂語音文字也先生好，第一次播放不用等
+        cm = self.config_manager
+        for alert in (False, True):
+            texts.update(cm.get_skill_voice_texts(alert=alert).values())
         if texts:
             self.sound_manager.ensure_tts(texts)
 

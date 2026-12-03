@@ -132,6 +132,31 @@ def test_last_seen_version_persists(tmp_path):
     assert _cm(cfg).get_last_seen_version() == "4.14.1"
 
 
+def test_skill_voice_texts_persist_and_clear(tmp_path):
+    """技能自訂語音文字：完成 / 提前分開存、重新載入還在、空字串＝移除"""
+    cfg = _write_config(tmp_path, stripped=True)
+    cm = _cm(cfg)
+    assert cm.get_skill_voice_texts(alert=False) == {}
+    cm.set_skill_voice_text("s1", "  HT好了 ", alert=False)
+    cm.set_skill_voice_text("s1", "HT快好了", alert=True)
+    cm2 = _cm(cfg)
+    assert cm2.get_skill_voice_texts(alert=False) == {"s1": "HT好了"}
+    assert cm2.get_skill_voice_texts(alert=True) == {"s1": "HT快好了"}
+    cm2.set_skill_voice_text("s1", "", alert=False)
+    assert _cm(cfg).get_skill_voice_texts(alert=False) == {}
+    # 預設值是共用的 DEFAULT_USER_SETTINGS，寫入不可污染它
+    assert ConfigManager.DEFAULT_USER_SETTINGS["skill_voice_texts"] == {}
+
+
+def test_skill_voice_texts_drops_malformed(tmp_path):
+    cm = _cm(_write_config(tmp_path, settings={
+        "skill_voice_texts": {"a": "好", "b": 3, "c": "  "},
+        "skill_alert_voice_texts": ["not", "a", "dict"],
+    }))
+    assert cm.get_skill_voice_texts(alert=False) == {"a": "好"}
+    assert cm.get_skill_voice_texts(alert=True) == {}
+
+
 def test_last_seen_version_non_str_is_none(tmp_path):
     """手改壞檔（非字串）視同沒有紀錄"""
     cm = _cm(_write_config(tmp_path, settings={"last_seen_version": 123}))

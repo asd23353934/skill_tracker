@@ -10,13 +10,16 @@
 - 提前秒數：app.skill_alert_seconds_overrides.get(id) / app.alert_before_seconds
 - 完成音效：app.skill_sound_overrides.get(id) / app.global_sound
 - 提前音效：app.skill_alert_sound_overrides.get(id) / app.global_alert_sound
-  音效模式：念名稱（無 override）/ 自訂語音（override = tts_{文字}.wav）/
-  選擇音效（override = 實體檔名）/ 靜音（MUTE_SENTINEL）
+  音效模式：念名稱 / 自訂語音 / 選擇音效（override = 實體檔名）/ 靜音（MUTE_SENTINEL）
+- 自訂語音文字：app.get_skill_voice_text(id, alert=)（全域、所有配置共用）；
+  無 override 時有全域文字＝自訂語音、沒有＝念名稱；override = 念名稱的 tts 檔＝明確念名稱；
+  override = 其他 tts_{文字}.wav（v4.18.0 舊資料）＝自訂語音
 - 音效清單：app.sound_manager.list_sounds() / get_sound_label(filename)
 - 自動設定：app.skill_permanent / skill_loop / skill_alert_enabled
 
 寫入（accept 時）：
 - 寫入上列四個 override dict
+- 自訂語音文字寫入 app.set_skill_voice_text(id, text, alert=)
 - 呼叫 app.auto_save_current_profile()
 - 同步常駐視窗生命週期（與 V1 _save 一致）
 - 透過 app.skill_card_widgets[id].refresh() 讓 V2 卡片重繪
@@ -115,6 +118,13 @@ class SkillDetailDialogV2(BaseDialogV2):
         if sm is None:
             return ""
         return sm.tts_filename(self._default_text(alert=alert))
+
+    def _global_voice_text(self, *, alert: bool) -> str:
+        """全域自訂語音文字（所有配置共用；沒設定回空字串）"""
+        getter = getattr(self.app, "get_skill_voice_text", None)
+        if getter is None or self.skill_id is None:
+            return ""
+        return getter(self.skill_id, alert=alert)
 
     def _custom_filename(self, section: dict) -> str:
         """「自訂語音」文字框內容對應的 TTS 檔名（空白或全是非法字元回 ""）"""
@@ -266,7 +276,7 @@ class SkillDetailDialogV2(BaseDialogV2):
         mode_row.setSpacing(T.S_MD)
         rb_tts    = QRadioButton("念名稱")
         rb_custom = QRadioButton("自訂語音")
-        rb_custom.setToolTip("輸入想聽的文字，時間到就念這段話")
+        rb_custom.setToolTip("輸入想聽的文字，時間到就念這段話（所有配置共用）")
         rb_file   = QRadioButton("選擇音效")
         rb_mute   = QRadioButton("靜音")
         radios = (rb_tts, rb_custom, rb_file, rb_mute)
@@ -307,7 +317,8 @@ class SkillDetailDialogV2(BaseDialogV2):
     def _prefill_custom(self, section: dict):
         edit = section["edit"]
         if not edit.text().strip():
-            edit.setText(self._default_text(alert=section["alert"]))
+            alert = section["alert"]
+            edit.setText(self._global_voice_text(alert=alert) or self._default_text(alert=alert))
         edit.setFocus()
         edit.selectAll()
 
@@ -317,10 +328,13 @@ class SkillDetailDialogV2(BaseDialogV2):
         - MUTE_SENTINEL → 靜音
         - 非念名稱的 TTS 檔（tts_{文字}.wav）→ 自訂語音（文字框帶入該文字；檔案缺了播放時會補生）
         - 指向現存實體音檔 → 選擇音效（下拉選到該檔）
-        - 空字串 / 念名稱的 TTS / 已刪除檔 → 念名稱（預設語音）
+        - 空字串且有全域自訂語音 → 自訂語音（預設就是念那段文字）
+        - 空字串 / 念名稱的 TTS / 已刪除檔 → 念名稱
         """
         sm = getattr(self.app, "sound_manager", None)
         custom_text = sm.tts_text_from_filename(filename) if sm is not None else ""
+        if not filename:
+            custom_text = self._global_voice_text(alert=section["alert"])
         if filename == MUTE_SENTINEL:
             section["rb_mute"].setChecked(True)
         elif custom_text and filename != self._default_filename(alert=section["alert"]):
@@ -394,23 +408,34 @@ class SkillDetailDialogV2(BaseDialogV2):
         """依模式寫入 override dict
 
         - 靜音 → MUTE_SENTINEL
-        - 念名稱 → 移除 override（走預設語音）
-        - 自訂語音 → 寫入 tts_{文字}.wav 並背景生成；文字空白或與念名稱相同 → 移除
+        - 念名稱 → 有全域自訂語音時明確寫入念名稱的 TTS 檔（只這個配置念名稱）；否則移除 override
+        - 自訂語音 → 文字存為全域自訂語音（所有沒另外設定的配置、新配置都念這段）並背景生成，
+          移除這個配置的 override 讓它跟著全域走；文字空白或與念名稱相同 → 清掉全域自訂語音
         - 選擇音效 → 寫入下拉選中的檔名（無檔則移除）
         """
+        alert = section["alert"]
         if section["rb_mute"].isChecked():
             overrides[sid] = MUTE_SENTINEL
         elif section["rb_tts"].isChecked():
-            overrides.pop(sid, None)
+            name_file = self._default_filename(alert=alert)
+            if self._global_voice_text(alert=alert) and name_file:
+                overrides[sid] = name_file
+            else:
+                overrides.pop(sid, None)
         elif section["rb_custom"].isChecked():
             filename = self._custom_filename(section)
-            if not filename or filename == self._default_filename(alert=section["alert"]):
-                overrides.pop(sid, None)
+            overrides.pop(sid, None)
+            setter = getattr(self.app, "set_skill_voice_text", None)
+            if not filename or filename == self._default_filename(alert=alert):
+                if setter is not None:
+                    setter(sid, "", alert=alert)
             else:
-                overrides[sid] = filename
+                text = section["edit"].text().strip()
+                if setter is not None:
+                    setter(sid, text, alert=alert)
                 sm = getattr(self.app, "sound_manager", None)
                 if sm is not None:
-                    sm.ensure_tts([section["edit"].text()])
+                    sm.ensure_tts([text])
         else:
             filename = self._sound_label_map.get(section["combo"].currentText(), "")
             if filename:
