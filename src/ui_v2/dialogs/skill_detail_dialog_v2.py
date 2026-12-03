@@ -10,6 +10,8 @@
 - 提前秒數：app.skill_alert_seconds_overrides.get(id) / app.alert_before_seconds
 - 完成音效：app.skill_sound_overrides.get(id) / app.global_sound
 - 提前音效：app.skill_alert_sound_overrides.get(id) / app.global_alert_sound
+  音效模式：念名稱（無 override）/ 自訂語音（override = tts_{文字}.wav）/
+  選擇音效（override = 實體檔名）/ 靜音（MUTE_SENTINEL）
 - 音效清單：app.sound_manager.list_sounds() / get_sound_label(filename)
 - 自動設定：app.skill_permanent / skill_loop / skill_alert_enabled
 
@@ -24,9 +26,11 @@ Cancel：完全不寫入 app state。
 
 from __future__ import annotations
 
+import os
+
 from PySide6.QtWidgets import (
     QHBoxLayout, QVBoxLayout, QLabel, QSpinBox, QCheckBox, QPushButton,
-    QFileDialog, QRadioButton, QButtonGroup,
+    QFileDialog, QRadioButton, QButtonGroup, QLineEdit,
 )
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPainter
@@ -36,6 +40,9 @@ from src.ui_v2.components import ArrowComboBox
 from src.ui_v2.dialogs.base_dialog_v2 import BaseDialogV2
 from src.ui_v2.lucide import lucide_pixmap
 from src.domain.services import MUTE_SENTINEL
+
+# 自訂語音文字上限（文字會變成檔名，太長也念太久）
+CUSTOM_VOICE_MAX_LEN = 30
 
 
 class _PlayBtn(QPushButton):
@@ -95,16 +102,26 @@ class SkillDetailDialogV2(BaseDialogV2):
                 continue
             self._sound_label_map[sm.get_sound_label(filename)] = filename
 
-    def _default_filename(self, *, alert: bool) -> str:
-        """「念名稱」模式對應的預設 TTS 檔（念技能名稱）"""
+    def _default_text(self, *, alert: bool) -> str:
+        """「念名稱」模式念的文字（技能名稱 / 技能名稱準備）"""
         name = (self._meta.get("name") or "").strip()
         if not name:
             return ""
-        text = f"{name}準備" if alert else name
+        return f"{name}準備" if alert else name
+
+    def _default_filename(self, *, alert: bool) -> str:
+        """「念名稱」模式對應的預設 TTS 檔（念技能名稱）"""
         sm = getattr(self.app, "sound_manager", None)
         if sm is None:
             return ""
-        return sm.tts_filename(text)
+        return sm.tts_filename(self._default_text(alert=alert))
+
+    def _custom_filename(self, section: dict) -> str:
+        """「自訂語音」文字框內容對應的 TTS 檔名（空白或全是非法字元回 ""）"""
+        sm = getattr(self.app, "sound_manager", None)
+        if sm is None:
+            return ""
+        return sm.tts_filename(section["edit"].text())
 
     def _label_for_real_file(self, filename: str) -> str:
         """實體音檔檔名 → 下拉 label；找不到回空字串"""
@@ -162,14 +179,14 @@ class SkillDetailDialogV2(BaseDialogV2):
             cur_end = app.skill_sound_overrides.get(sid, "")
             cur_alert = app.skill_alert_sound_overrides.get(sid, "")
 
-        self._end = self._sound_section("冷卻完成")
+        self._end = self._sound_section("冷卻完成", alert=False)
         self._apply_sound_state(self._end, cur_end)
         self._end["play"].clicked.connect(self._preview_completion)
         L.addLayout(self._end["layout"])
 
         L.addSpacing(T.S_XS)
 
-        self._alert = self._sound_section("提前提示")
+        self._alert = self._sound_section("提前提示", alert=True)
         self._apply_sound_state(self._alert, cur_alert)
         self._alert["play"].clicked.connect(self._preview_alert)
         L.addLayout(self._alert["layout"])
@@ -232,11 +249,14 @@ class SkillDetailDialogV2(BaseDialogV2):
     def _caption(self, text: str) -> QLabel:
         return T.make_label(text, T.FONT_CAPTION)
 
-    def _sound_section(self, title: str) -> dict:
-        """建立一組音效設定：模式（念名稱 / 選擇音效 / 靜音）＋ 下拉 ＋ 試聽。
+    def _sound_section(self, title: str, *, alert: bool) -> dict:
+        """建立一組音效設定：模式（念名稱 / 自訂語音 / 選擇音效 / 靜音）＋ 下拉或文字框 ＋ 試聽。
+
+        下拉與自訂語音文字框共用同一列：自訂語音時顯示文字框，其餘模式顯示下拉。
 
         Returns:
-            dict：layout / group / rb_tts / rb_file / rb_mute / combo / play
+            dict：layout / group / rb_tts / rb_custom / rb_file / rb_mute /
+                  combo / edit / play / alert
         """
         box = QVBoxLayout()
         box.setSpacing(T.S_XS)
@@ -244,11 +264,14 @@ class SkillDetailDialogV2(BaseDialogV2):
 
         mode_row = QHBoxLayout()
         mode_row.setSpacing(T.S_MD)
-        rb_tts  = QRadioButton("念名稱")
-        rb_file = QRadioButton("選擇音效")
-        rb_mute = QRadioButton("靜音")
+        rb_tts    = QRadioButton("念名稱")
+        rb_custom = QRadioButton("自訂語音")
+        rb_custom.setToolTip("輸入想聽的文字，時間到就念這段話")
+        rb_file   = QRadioButton("選擇音效")
+        rb_mute   = QRadioButton("靜音")
+        radios = (rb_tts, rb_custom, rb_file, rb_mute)
         group = QButtonGroup(self)
-        for rb in (rb_tts, rb_file, rb_mute):
+        for rb in radios:
             rb.setCursor(Qt.CursorShape.PointingHandCursor)
             rb.setStyleSheet(T.radio_button_qss())
             group.addButton(rb)
@@ -262,26 +285,47 @@ class SkillDetailDialogV2(BaseDialogV2):
         combo.addItems(list(self._sound_label_map.keys()))
         combo.setFixedHeight(T.BTN_H)
         combo_row.addWidget(combo, 1)
+        edit = QLineEdit()
+        edit.setMaxLength(CUSTOM_VOICE_MAX_LEN)
+        edit.setPlaceholderText("輸入要念的文字，例如：HT好了")
+        edit.setFixedHeight(T.BTN_H)
+        edit.setVisible(False)
+        combo_row.addWidget(edit, 1)
         play = _PlayBtn()
         combo_row.addWidget(play)
         box.addLayout(combo_row)
 
         section = {"layout": box, "group": group, "rb_tts": rb_tts,
-                   "rb_file": rb_file, "rb_mute": rb_mute,
-                   "combo": combo, "play": play}
-        for rb in (rb_tts, rb_file, rb_mute):
+                   "rb_custom": rb_custom, "rb_file": rb_file, "rb_mute": rb_mute,
+                   "combo": combo, "edit": edit, "play": play, "alert": alert}
+        for rb in radios:
             rb.toggled.connect(lambda _checked, s=section: self._sync_sound_enabled(s))
+        # 使用者點「自訂語音」時，空白文字框先帶入原本念的內容，方便直接改
+        rb_custom.clicked.connect(lambda _checked, s=section: self._prefill_custom(s))
         return section
+
+    def _prefill_custom(self, section: dict):
+        edit = section["edit"]
+        if not edit.text().strip():
+            edit.setText(self._default_text(alert=section["alert"]))
+        edit.setFocus()
+        edit.selectAll()
 
     def _apply_sound_state(self, section: dict, filename: str):
         """依 override 值設定初始模式與下拉選擇
 
         - MUTE_SENTINEL → 靜音
+        - 非念名稱的 TTS 檔（tts_{文字}.wav）→ 自訂語音（文字框帶入該文字；檔案缺了播放時會補生）
         - 指向現存實體音檔 → 選擇音效（下拉選到該檔）
-        - 空字串 / TTS / 已刪除檔 → 念名稱（預設語音）
+        - 空字串 / 念名稱的 TTS / 已刪除檔 → 念名稱（預設語音）
         """
+        sm = getattr(self.app, "sound_manager", None)
+        custom_text = sm.tts_text_from_filename(filename) if sm is not None else ""
         if filename == MUTE_SENTINEL:
             section["rb_mute"].setChecked(True)
+        elif custom_text and filename != self._default_filename(alert=section["alert"]):
+            section["edit"].setText(custom_text)
+            section["rb_custom"].setChecked(True)
         else:
             label = self._label_for_real_file(filename) if filename else ""
             if label:
@@ -293,7 +337,10 @@ class SkillDetailDialogV2(BaseDialogV2):
 
     @staticmethod
     def _sync_sound_enabled(section: dict):
-        """下拉只在「選擇音效」時可用；試聽在非靜音時可用"""
+        """自訂語音顯示文字框、其餘顯示下拉；下拉只在「選擇音效」時可用；試聽在非靜音時可用"""
+        custom = section["rb_custom"].isChecked()
+        section["edit"].setVisible(custom)
+        section["combo"].setVisible(not custom)
         section["combo"].setEnabled(section["rb_file"].isChecked())
         section["play"].setEnabled(not section["rb_mute"].isChecked())
 
@@ -306,6 +353,9 @@ class SkillDetailDialogV2(BaseDialogV2):
             return ""
         if section["rb_tts"].isChecked():
             return self._default_filename(alert=alert) or fallback
+        if section["rb_custom"].isChecked():
+            # 文字框空白時不退回全域音，免得誤以為自訂語音就是那個聲音
+            return self._custom_filename(section)
         filename = self._sound_label_map.get(section["combo"].currentText(), "")
         return filename if filename else fallback
 
@@ -315,8 +365,7 @@ class SkillDetailDialogV2(BaseDialogV2):
         filename = self._preview_filename(
             self._end, getattr(self.app, "global_sound", ""), alert=False
         )
-        if filename and self.app.sound_manager:
-            self.app.sound_manager.play(filename)
+        self._play_preview(self._end, filename)
 
     def _preview_alert(self):
         if self.app is None:
@@ -324,20 +373,44 @@ class SkillDetailDialogV2(BaseDialogV2):
         filename = self._preview_filename(
             self._alert, getattr(self.app, "global_alert_sound", ""), alert=True
         )
-        if filename and self.app.sound_manager:
-            self.app.sound_manager.play(filename)
+        self._play_preview(self._alert, filename)
+
+    def _play_preview(self, section: dict, filename: str):
+        """試聽；自訂語音空白時提示，語音檔還沒生成時提示要等一下（sound_manager 會補生後播放）"""
+        sm = getattr(self.app, "sound_manager", None)
+        if sm is None:
+            return
+        toast = getattr(self.app, "toast", None)
+        if not filename:
+            if section["rb_custom"].isChecked() and toast is not None:
+                toast.show("請先輸入要念的文字", "error")
+            return
+        if (toast is not None and sm.tts_text_from_filename(filename)
+                and not os.path.exists(os.path.join(sm.sounds_dir, filename))):
+            toast.show("正在產生語音，稍等一下…", "info")
+        sm.play(filename)
 
     def _save_sound_mode(self, section: dict, overrides: dict, sid: str):
         """依模式寫入 override dict
 
         - 靜音 → MUTE_SENTINEL
         - 念名稱 → 移除 override（走預設語音）
+        - 自訂語音 → 寫入 tts_{文字}.wav 並背景生成；文字空白或與念名稱相同 → 移除
         - 選擇音效 → 寫入下拉選中的檔名（無檔則移除）
         """
         if section["rb_mute"].isChecked():
             overrides[sid] = MUTE_SENTINEL
         elif section["rb_tts"].isChecked():
             overrides.pop(sid, None)
+        elif section["rb_custom"].isChecked():
+            filename = self._custom_filename(section)
+            if not filename or filename == self._default_filename(alert=section["alert"]):
+                overrides.pop(sid, None)
+            else:
+                overrides[sid] = filename
+                sm = getattr(self.app, "sound_manager", None)
+                if sm is not None:
+                    sm.ensure_tts([section["edit"].text()])
         else:
             filename = self._sound_label_map.get(section["combo"].currentText(), "")
             if filename:
