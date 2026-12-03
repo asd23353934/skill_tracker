@@ -26,6 +26,13 @@ def tts_filename_for(text: str) -> str:
     return f"tts_{cleaned}.wav" if cleaned else ""
 
 
+def tts_text_from_filename(filename: str) -> str:
+    """tts_filename_for 的反向：tts_{文字}.wav → 文字；不是 TTS 檔回 ""（與 SoundManager 對應）"""
+    if not filename or not filename.startswith("tts_") or not filename.endswith(".wav"):
+        return ""
+    return filename[len("tts_"):-len(".wav")].strip()
+
+
 class SkillService:
     """技能業務邏輯服務 — 狀態查詢、互斥變更、覆寫管理、配置序列化
 
@@ -52,6 +59,10 @@ class SkillService:
         self.alert_before_seconds = alert_before_seconds
         self.global_sound = global_sound
         self.global_alert_sound = global_alert_sound
+        # 技能自訂語音文字（全域、跨配置）：skill_id → 要念的文字。
+        # 配置沒有該技能的音效覆寫時，預設念這段文字（取代念技能名稱）
+        self.voice_texts: dict[str, str] = {}
+        self.alert_voice_texts: dict[str, str] = {}
 
         # 狀態 dict（由 App._init_state 遷入，Service 持有）
         self._permanent: dict[str, bool] = {}
@@ -136,11 +147,19 @@ class SkillService:
         return self._default_tts_sound(skill_id, alert=True) or self.global_alert_sound
 
     def _default_tts_sound(self, skill_id: str, *, alert: bool) -> str:
-        """所有技能的預設音效＝念出技能名稱的 TTS 檔名
+        """技能的預設音效：有全域自訂語音就念自訂文字，否則念技能名稱
 
         Args:
-            alert: True 為提前提示音（接「準備」後綴）；False 為完成提示音
+            alert: True 為提前提示音；False 為完成提示音
         """
+        texts = self.alert_voice_texts if alert else self.voice_texts
+        custom = texts.get(skill_id, "")
+        if custom:
+            return tts_filename_for(custom)
+        return self.name_tts_sound(skill_id, alert=alert)
+
+    def name_tts_sound(self, skill_id: str, *, alert: bool) -> str:
+        """念出技能名稱的 TTS 檔名（提前提示音接「準備」後綴）"""
         if self._skill_repo is None:
             return ""
         meta = self._skill_repo.get(skill_id)
@@ -244,6 +263,32 @@ class SkillService:
     def clear_alert_sound_override(self, skill_id: str) -> None:
         """清除提前提示音覆寫"""
         self._alert_sound_overrides.pop(skill_id, None)
+
+    def adopt_profile_custom_voices(self) -> list[tuple[str, str, bool]]:
+        """把配置裡的自訂語音覆寫收為全域自訂語音（v4.18.0 存在配置裡的舊資料）
+
+        只收「全域還沒有該技能自訂文字」且「不是念技能名稱」的 tts 覆寫；
+        收下後移除該配置的覆寫，讓它跟著全域走（目前播放結果不變）。
+
+        Returns:
+            新收下的 [(skill_id, 文字, 是否為提前提示音)]；呼叫端負責寫回設定與配置檔
+        """
+        adopted: list[tuple[str, str, bool]] = []
+        for alert, overrides, texts in (
+            (False, self._sound_overrides, self.voice_texts),
+            (True, self._alert_sound_overrides, self.alert_voice_texts),
+        ):
+            for skill_id, filename in list(overrides.items()):
+                text = tts_text_from_filename(filename)
+                if not text or skill_id in texts:
+                    continue
+                name_file = self.name_tts_sound(skill_id, alert=alert)
+                if not name_file or filename == name_file:
+                    continue
+                texts[skill_id] = text
+                overrides.pop(skill_id)
+                adopted.append((skill_id, text, alert))
+        return adopted
 
     # --------------------------------------------------
     # 快捷鍵管理 (Task 1.5)

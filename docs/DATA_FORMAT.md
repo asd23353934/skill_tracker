@@ -30,9 +30,12 @@ collapsed_groups, group_order, skill_order
 ```
 
 > `sound_overrides` / `alert_sound_overrides` 的值為三態：缺鍵或 `""` = 使用預設
-> （所有技能預設為念出名稱的 TTS 語音，無對應 TTS 時 fallback 全域聲音）；
+> （該技能有全域自訂語音 → 念那段文字，見 `config_user.json` 的 `skill_voice_texts`；
+> 否則念出技能名稱的 TTS 語音，無對應 TTS 時 fallback 全域聲音）；
 > 實際檔名 = 指定音效；保留字 `"__mute__"`（`MUTE_SENTINEL`）= 靜音（該技能此類音效永不播放）。
-> 「自訂語音」也是實際檔名的一種：`tts_{使用者輸入的文字}.wav`（技能設定對話框輸入文字後產生）。
+> 有全域自訂語音時，配置選「念名稱」會明確寫入念名稱的 TTS 檔（`tts_{技能名稱}.wav` / `tts_{技能名稱}準備.wav`），只影響該配置。
+> v4.18.0 曾把自訂語音存成配置裡的 `tts_{文字}.wav`；載入配置時若全域還沒有該技能的自訂文字，
+> 會收為全域自訂語音並移除該覆寫（`SkillService.adopt_profile_custom_voices`）。
 > TTS 檔缺檔時 `SoundManager.play` 會依檔名還原文字背景補生後再播，所以配置檔帶到新電腦也不會沒聲音。
 
 > `collapsed_groups`：技能頁分組折疊狀態，`{ "<category>:<subcategory>": true/false }`（`true` = 折疊），
@@ -84,6 +87,7 @@ collapsed_groups, group_order, skill_order
   - `skill_window_click_through`：倒數小窗「滑鼠穿透」（bool，預設 `false`）。開啟後所有技能／怪物小窗不攔截滑鼠，點擊落到底下的遊戲；同時按住 Ctrl+Shift 時暫時恢復可互動（拖曳／重置／關閉），放開後恢復穿透（拖曳中放開會等拖曳結束）。由全域設定對話框切換，`apply_settings` 即時套用、不重建小窗。
   - 以上兩個 key 舊版設定檔沒有時一律用 `DEFAULT_USER_SETTINGS` 的預設值。
   - `last_seen_version`：使用者最後看過「這次更新」的版本號（str）。啟動時與 `version.VERSION` 比對，較舊就自動開一次「這次更新」（列出兩者之間的版本），開窗前先寫回目前版本。三態：`""` = 全新安裝（`DEFAULT_USER_SETTINGS` 的值，不跳）；缺 key = 從加入此功能前的版本升上來（只列目前版本）；版本字串 = 正常比對。讀寫走 `ConfigManager.get_last_seen_version` / `set_last_seen_version`。
+  - `skill_voice_texts` / `skill_alert_voice_texts`：技能自訂語音文字（冷卻完成 / 提前提示各一份），結構為 `{ <skill_id>: "要念的文字" }`，預設 `{}`。全域、所有配置共用：配置沒有該技能的音效覆寫時（含新建配置）預設念這段文字。技能設定對話框選「自訂語音」儲存即寫入（以最後一次輸入為準）；文字清空或改回技能名稱＝移除該技能的項目。非 dict、非字串或空白項目在讀取時丟棄。讀寫走 `ConfigManager.get_skill_voice_texts` / `set_skill_voice_text`。
 - `monsters` / `overlays`：各自的狀態完整存於此，不拆到 profiles
 
 ## config_user.json（user 可變區實際儲存位置）
