@@ -32,6 +32,8 @@ collapsed_groups, group_order, skill_order
 > `sound_overrides` / `alert_sound_overrides` 的值為三態：缺鍵或 `""` = 使用預設
 > （所有技能預設為念出名稱的 TTS 語音，無對應 TTS 時 fallback 全域聲音）；
 > 實際檔名 = 指定音效；保留字 `"__mute__"`（`MUTE_SENTINEL`）= 靜音（該技能此類音效永不播放）。
+> 「自訂語音」也是實際檔名的一種：`tts_{使用者輸入的文字}.wav`（技能設定對話框輸入文字後產生）。
+> TTS 檔缺檔時 `SoundManager.play` 會依檔名還原文字背景補生後再播，所以配置檔帶到新電腦也不會沒聲音。
 
 > `collapsed_groups`：技能頁分組折疊狀態，`{ "<category>:<subcategory>": true/false }`（`true` = 折疊），
 > 例 `"player:主教": false`。缺鍵（或整個欄位不存在）時套 `src/domain/job_groups.py` 的預設規則：

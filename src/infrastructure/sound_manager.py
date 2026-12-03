@@ -13,8 +13,11 @@ import struct
 import math
 import threading
 import ctypes
+import logging
 from src.infrastructure.helpers import user_data_path
 from src.infrastructure.tts import generate_tts_batch
+
+logger = logging.getLogger(__name__)
 
 try:
     import winsound
@@ -174,6 +177,9 @@ class SoundManager:
         """初始化音效管理器"""
         self.sounds_dir = user_data_path("sounds")
         self.volume = 1.0
+        # 正在背景生成的 TTS 檔名（避免同一檔被兩個 PowerShell 同時寫）
+        self._tts_lock = threading.Lock()
+        self._tts_inflight: set[str] = set()
 
         # 確保音效目錄存在
         if not os.path.exists(self.sounds_dir):
@@ -312,6 +318,9 @@ class SoundManager:
     def play(self, filename):
         """播放指定音效
 
+        TTS 檔（tts_{文字}.wav）缺檔時會先背景生成再播放 —— 自訂語音剛設定、
+        或配置檔帶到新電腦時，第一次播放會晚約一兩秒，之後就直接播。
+
         Args:
             filename: 音效檔案名稱 (在 sounds/ 目錄下)
         """
@@ -319,25 +328,25 @@ class SoundManager:
             return
 
         filepath = os.path.join(self.sounds_dir, filename)
-        if not os.path.exists(filepath):
+        if os.path.exists(filepath):
+            self._play_async(filepath)
             return
 
-        self._play_async(filepath)
+        text = self.tts_text_from_filename(filename)
+        if text:
+            self.ensure_tts([text], on_done=lambda: self._play_if_exists(filepath))
 
     def play_alert(self, filename):
-        """播放提前提示音效
+        """播放提前提示音效（行為同 play）
 
         Args:
             filename: 音效檔案名稱
         """
-        if not filename:
-            return
+        self.play(filename)
 
-        filepath = os.path.join(self.sounds_dir, filename)
-        if not os.path.exists(filepath):
-            return
-
-        self._play_async(filepath)
+    def _play_if_exists(self, filepath):
+        if os.path.exists(filepath):
+            self._play_async(filepath)
 
     def import_sound(self, source_path):
         """從外部路徑匯入音效檔案到 sounds/ 目錄
@@ -389,32 +398,62 @@ class SoundManager:
         cleaned = re.sub(r'[\\/:\*\?"<>\|\r\n]', "", text or "").strip()
         return f"tts_{cleaned}.wav" if cleaned else ""
 
-    def ensure_tts(self, texts):
+    @staticmethod
+    def tts_text_from_filename(filename):
+        """tts_filename 的反向：tts_{文字}.wav → 文字；不是 TTS 檔回 "" """
+        if not filename or not filename.startswith("tts_") or not filename.endswith(".wav"):
+            return ""
+        return filename[len("tts_"):-len(".wav")].strip()
+
+    def ensure_tts(self, texts, on_done=None):
         """確保多段文字的 TTS WAV 存在；缺檔則背景批次生成
 
+        先寫到 .tmp 再改名，生成途中不會被當成完整檔播放；同一檔正在生成時不重複排。
         生成完成後 invalidate sounds cache，UI dropdown 下次重整時看得到新檔。
 
         Args:
             texts: iterable of str
+            on_done: 完成後呼叫（無需生成時立即呼叫；在背景執行緒呼叫，不可直接碰 UI）
         """
         pending = []
-        for text in texts:
-            fname = self.tts_filename(text)
-            if not fname:
-                continue
-            fpath = os.path.join(self.sounds_dir, fname)
-            if not os.path.exists(fpath):
-                pending.append((text, fpath))
+        with self._tts_lock:
+            for text in texts:
+                fname = self.tts_filename(text)
+                if not fname or fname in self._tts_inflight:
+                    continue
+                fpath = os.path.join(self.sounds_dir, fname)
+                if not os.path.exists(fpath):
+                    pending.append((text, fpath))
+                    self._tts_inflight.add(fname)
 
         if not pending:
+            if on_done is not None:
+                on_done()
             return
 
         def _worker():
             try:
-                n = generate_tts_batch(pending)
-                if n > 0:
-                    self._invalidate_sounds_cache()
+                generate_tts_batch([(t, p + ".tmp") for (t, p) in pending])
+                for _text, fpath in pending:
+                    tmp = fpath + ".tmp"
+                    try:
+                        if os.path.exists(tmp) and os.path.getsize(tmp) > 0:
+                            os.replace(tmp, fpath)
+                        elif os.path.exists(tmp):
+                            os.remove(tmp)
+                    except OSError:
+                        logger.exception("TTS 檔改名失敗：%s", fpath)
+                self._invalidate_sounds_cache()
             except Exception:
-                pass
+                logger.exception("TTS 背景生成失敗")
+            finally:
+                with self._tts_lock:
+                    for _text, fpath in pending:
+                        self._tts_inflight.discard(os.path.basename(fpath))
+            if on_done is not None:
+                try:
+                    on_done()
+                except Exception:
+                    logger.exception("TTS on_done 失敗")
 
         threading.Thread(target=_worker, daemon=True).start()
