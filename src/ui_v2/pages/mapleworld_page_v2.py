@@ -108,6 +108,9 @@ class MapleWorldPageV2(QWidget):
             self._cols = self._compute_cols()
             self._scan_dir()
             self._render_grid()
+        else:
+            # 隱藏期間暫停了自動加載；切回來時若 viewport 還沒塞滿就補載
+            QTimer.singleShot(0, self._maybe_autoload)
 
     def resizeEvent(self, e):  # noqa: N802
         super().resizeEvent(e)
@@ -446,8 +449,11 @@ class MapleWorldPageV2(QWidget):
 
     def _maybe_autoload(self):
         """渲染完一輪後，若 viewport 仍未填滿（沒有捲動軸）就主動再載一輪，
-        否則使用者沒捲動觸發不到 valueChanged"""
-        if self._loading_more:
+        否則使用者沒捲動觸發不到 valueChanged
+
+        頁面隱藏時不載：隱藏的 widget 不會重排，捲動軸 maximum 永遠是 0，
+        會被誤判成「還沒塞滿」而在背景一路載完上萬張，拖慢整個程式"""
+        if self._loading_more or not self.isVisible():
             return
         if self._render_limit >= self._render_total:
             return
