@@ -33,14 +33,50 @@ _NUMPAD_VK_LABELS = {
 _APP_FILTER_BLOCKED_MSG = "目前視窗不是指定的目標視窗，快捷鍵未觸發"
 
 
-def _key_to_name(key) -> str:
+def _key_to_name(key, listener=None) -> str:
     """將 pynput Key / KeyCode 轉為穩定的名稱字串。
 
     優先順序：
       1. Key.name（特殊鍵：f1 / space / ctrl_l / …）
       2. VK 對應的 numpad 標籤（NUM0..9 / NUM+ / …）
-      3. KeyCode.char（一般字元鍵）
-      4. fallback "VK{vk}"，完全無法辨識則回 "UNKNOWN"
+      3. 一般字元鍵 → 先用 listener.canonical() 還原「沒按修飾鍵時」的字元
+      4. KeyCode.char（拿不到 listener 時的退路）
+      5. fallback "VK{vk}"，完全無法辨識則回 "UNKNOWN"
+
+    ## 為什麼第 3 步要正規化
+
+    pynput 回報的 char **跟著當下修飾鍵狀態跑**：它內部用
+    `GetAsyncKeyState(SHIFT/CTRL/ALT)` 組出 (shift, ctrl, alt)，再用那個
+    組合去查不同的鍵盤佈局表。所以按住修飾鍵時同一顆實體鍵會變臉：
+
+        綁的鍵   無修飾   +Shift   +Ctrl       +Alt
+          1       '1'      '!'      None       '1'
+          a       'a'      'A'      ''     'a'
+          /       '/'      '?'      None       '/'
+
+    直接拿它去查技能，使用者只要按著 Ctrl（或對數字／符號鍵按著 Shift）
+    就查不到、技能不會觸發。字母 +Shift 之所以沒事，是因為查詢時兩邊都
+    `.lower()`，`'A'` 剛好被救回來 —— 那是運氣，不是設計。
+
+    `canonical()` 用 scan code 去查「無修飾」那張表，正是我們要的。
+
+    ## 為什麼不整顆 key 丟進 canonical()
+
+    那樣會壞掉兩種鍵（實測）：
+
+    - `Key.f1` → `KeyCode(vk=112)`，`.name` 變成 None，名稱會從 "f1" 變
+      "VK112"，**所有 F 鍵的既有綁定全失效**
+    - `NUM+` → `'+'`，vk 被丟掉，會跟主鍵盤的 `+` 撞在一起
+
+    所以先擋掉有 `.name` 的與 numpad，剩下的一般字元鍵才正規化。
+
+    Args:
+        key:      pynput 的 Key / KeyCode
+        listener: 正在監聽的 keyboard.Listener（提供 canonical）；
+                  None 時退回未正規化的行為
+
+    Returns:
+        穩定的按鍵名稱
     """
     name = getattr(key, "name", None)
     if name:
@@ -48,6 +84,17 @@ def _key_to_name(key) -> str:
     vk = getattr(key, "vk", None)
     if vk in _NUMPAD_VK_LABELS:
         return _NUMPAD_VK_LABELS[vk]
+
+    # 一般字元鍵：還原成沒按修飾鍵時的字元
+    if listener is not None:
+        try:
+            canon = listener.canonical(key)
+            canon_char = getattr(canon, "char", None)
+            if canon_char:
+                return canon_char
+        except Exception:
+            pass  # 佈局查詢失敗 → 退回原始 char，至少維持舊行為
+
     char = getattr(key, "char", None)
     if char:
         return char
@@ -62,12 +109,15 @@ class HotkeyManager:
         self.enabled = True
         self.waiting_for = None
         self.waiting_name = None
+        # _key_to_name 需要它做 canonical()（還原修飾鍵影響前的字元）
+        self._listener = None
 
     def start(self):
         """啟動鍵盤監聽"""
         listener = keyboard.Listener(on_press=self._on_key_press)
         listener.daemon = True
         listener.start()
+        self._listener = listener
 
     def begin_capture(self, skill_id, skill_name):
         """開始捕捉快捷鍵（進入捕捉模式）
@@ -138,7 +188,7 @@ class HotkeyManager:
             return
 
         try:
-            key_name = _key_to_name(key)
+            key_name = _key_to_name(key, self._listener)
 
             skill_id = self.app.skill_manager.get_skill_by_hotkey(key_name)
 
@@ -173,7 +223,7 @@ class HotkeyManager:
             return
 
         try:
-            key_name = _key_to_name(key)
+            key_name = _key_to_name(key, self._listener)
             key_str = key_name.upper()
 
             waiting_id = self.waiting_for
