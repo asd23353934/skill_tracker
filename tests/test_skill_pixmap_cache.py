@@ -118,3 +118,42 @@ def test_delegation_properties(cache):
     assert c.get_all_skills() is c.skill_loader.skills
     assert c.get_skill("a")["icon"] == "a.png"
     assert c.get_skill("missing") is None
+
+
+# ════════════════════════════════════════════════════════════
+# 等比縮放（不壓成正方形）
+# ════════════════════════════════════════════════════════════
+
+@pytest.mark.parametrize("src_wh, size, expect_wh", [
+    ((100, 40), 64, (64, 26)),   # 「黑字」：最極端的扁圖，2.5:1
+    ((24, 34),  64, (45, 64)),   # 「遊戲幣」：直立圖，短邊是寬
+    ((50, 50),  64, (64, 64)),   # 方形圖維持原行為
+    ((1, 400),  28, (1, 28)),    # 極端比例也不會算出 0 寬
+])
+def test_fit_keeps_aspect_ratio(src_wh, size, expect_wh):
+    """_fit 等比縮到最長邊 = size —— 不是 resize((size, size))
+
+    images/ 下有 41 張非方形圖示，強制壓成正方形會把它們拉扯變形。
+    """
+    from PIL import Image
+    from src.ui.skill_pixmap_cache import _fit
+
+    out = _fit(Image.new("RGBA", src_wh), size)
+    assert (out.width, out.height) == expect_wh
+    assert max(out.width, out.height) == size
+
+
+def test_cache_returns_non_square_pixmap_for_non_square_source(tmp_path, monkeypatch):
+    """端到端：非方形來源檔 → 快取吐出的 QPixmap 也是非方形"""
+    pytest.importorskip("PySide6.QtGui")
+    from PIL import Image
+    import src.ui.skill_pixmap_cache as mod
+
+    wide = tmp_path / "wide.png"
+    Image.new("RGBA", (100, 40), (255, 0, 0, 255)).save(wide)
+    monkeypatch.setattr(mod, "resource_path", lambda rel: str(wide))
+
+    c = mod.SkillPixmapCache(_FakeLoader({"w": {"id": "w", "icon": "wide.png"}}))
+    pix = c.qpixmaps_medium.get("w")       # 64 的框
+    assert pix is not None and not pix.isNull()
+    assert (pix.width(), pix.height()) == (64, 26)

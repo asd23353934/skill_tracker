@@ -316,7 +316,11 @@ class SkillIconBadge(QFrame):
         lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lbl.setStyleSheet("background: transparent; border: none;")
         if pixmap is not None and not pixmap.isNull():
-            icon = min(size - 8, pixmap.width())
+            # 上限取「原圖最長邊」而非 width()：快取回傳的是等比縮放結果，
+            # 直立的圖示（如 24×34 的遊戲幣）width() 是短邊，拿它當上限會
+            # 把圖示縮得比該有的小。
+            native = max(pixmap.width(), pixmap.height())
+            icon = min(size - 8, native)
             lbl.setPixmap(pixmap.scaled(
                 icon, icon,
                 Qt.AspectRatioMode.KeepAspectRatio,

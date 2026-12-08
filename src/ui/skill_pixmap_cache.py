@@ -26,6 +26,33 @@ _SIZE_VARIANTS: dict[str, int] = {
 }
 
 
+def _fit(pil_img: Image.Image, size: int) -> Image.Image:
+    """等比縮放到「最長邊 = size」—— 不強制壓成正方形。
+
+    原本這裡是 `resize((size, size))`，非方形的圖示會被拉扯變形
+    （images/ 下有 41 張非方形，最極端的「黑字」是 100×40，
+    壓成正方形等於橫向擠掉 60%）。
+
+    回傳的圖**不是**正方形：短邊會小於 size。呼叫端一律把它放進
+    置中對齊的 QLabel / 自繪時自己算置中，所以不需要補透明邊。
+
+    Args:
+        pil_img: 來源圖（任意尺寸）
+        size:    目標框邊長（最長邊會等於它）
+
+    Returns:
+        等比縮放後的新 Image（寬高至少為 1）
+    """
+    w, h = pil_img.size
+    if w <= 0 or h <= 0:
+        return pil_img.resize((size, size), Image.Resampling.LANCZOS)
+    scale = size / max(w, h)
+    return pil_img.resize(
+        (max(1, round(w * scale)), max(1, round(h * scale))),
+        Image.Resampling.LANCZOS,
+    )
+
+
 def _pil_to_qpixmap(pil_img: Image.Image) -> QPixmap:
     """PIL RGBA Image → QPixmap"""
     pil_img = pil_img.convert("RGBA")
@@ -83,6 +110,9 @@ class SkillPixmapCache:
 
     啟動只索引檔名（無 I/O）；首次對某 skill_id 取圖才開啟檔案並一次
     解出四種尺寸（50 / 28 / 64 / 36）。
+
+    > 那四個數字是**外框邊長**，不是實際寬高：圖等比縮到最長邊等於它，
+    > 非方形的圖示回傳的 pixmap 短邊會比較小（見 `_fit`）。
     """
 
     def __init__(self, skill_loader: SkillLoader) -> None:
@@ -129,7 +159,7 @@ class SkillPixmapCache:
             img = Image.open(path).convert("RGBA")
             for attr, size in _SIZE_VARIANTS.items():
                 getattr(self, attr)._data[skill_id] = _pil_to_qpixmap(
-                    img.resize((size, size), Image.Resampling.LANCZOS)
+                    _fit(img, size)
                 )
         except Exception:
             for attr in _SIZE_VARIANTS:

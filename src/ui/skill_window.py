@@ -174,6 +174,9 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self._base_pil_image      = None
         self._overlay_pixmap: QPixmap | None = None
         self._last_overlay_degree = -1
+        # 圖片在 ws×ws 圖框內的置中偏移（非方形圖等比縮放後短邊會留白）
+        self._img_dx = 0
+        self._img_dy = 0
 
         # 閃爍狀態
         self._flash_active = False
@@ -305,21 +308,39 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
     # --------------------------------------------------
 
     def _setup_image(self):
-        """載入技能圖片並建立初始 QPixmap 快取"""
+        """載入技能圖片並建立初始 QPixmap 快取
+
+        圖片**等比**縮到最長邊等於 window_size，再於 ws×ws 圖框內置中
+        （偏移存在 `_img_dx` / `_img_dy`，paintEvent 用）。
+
+        原本是 `resize((ws, ws))` 強制壓成正方形 —— images/ 下 41 張非方形
+        圖示在小窗裡都是變形的，最極端的「黑字」(100×40) 會被橫向擠掉 60%。
+        短邊留下的空白不補底色，直接透出小窗的半透明背景。
+        """
         from PIL import Image
 
         ws = self.window_size
+        img = None
         if self._skill_image_path:
             try:
-                img = Image.open(self._skill_image_path).convert("RGBA")
-                img = img.resize((ws, ws), Image.Resampling.LANCZOS)
-                self._base_pil_image = img
+                src = Image.open(self._skill_image_path).convert("RGBA")
+                w, h = src.size
+                if w > 0 and h > 0:
+                    scale = ws / max(w, h)
+                    img = src.resize(
+                        (max(1, round(w * scale)), max(1, round(h * scale))),
+                        Image.Resampling.LANCZOS,
+                    )
             except Exception:
-                self._base_pil_image = Image.new("RGBA", (ws, ws), (128, 128, 128, 255))
-        else:
-            self._base_pil_image = Image.new("RGBA", (ws, ws), (128, 128, 128, 255))
+                img = None
+        if img is None:
+            # 缺圖 / 解碼失敗 → 灰色方塊占位（本來就是方的，偏移為 0）
+            img = Image.new("RGBA", (ws, ws), (128, 128, 128, 255))
 
-        self._overlay_pixmap = self._pil_to_qpixmap(self._base_pil_image)
+        self._base_pil_image = img
+        self._img_dx = (ws - img.width)  // 2
+        self._img_dy = (ws - img.height) // 2
+        self._overlay_pixmap = self._pil_to_qpixmap(img)
 
     @staticmethod
     def _pil_to_qpixmap(pil_img) -> QPixmap:
@@ -372,7 +393,10 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         Args:
             progress: 0.0 ~ 1.0
         """
-        pixel_h = int(progress * self.window_size)
+        # 以圖片**實際**高度換算：遮罩是畫在圖片上的，扁圖的 window_size
+        # 會比它高，用後者當去重鍵會算出根本沒變的重繪
+        img_h = self._base_pil_image.height if self._base_pil_image else self.window_size
+        pixel_h = int(progress * img_h)
         if pixel_h == self._last_overlay_degree:
             return
         self._last_overlay_degree = pixel_h
@@ -400,8 +424,10 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self._paint_timer_text(painter, cw)
 
         # ===== 技能圖片（含遮罩）=====
+        # 非方形圖等比縮放後比 ws×ws 圖框小，_img_dx/_img_dy 把它推到框中央
         if self._overlay_pixmap and not self._overlay_pixmap.isNull():
-            painter.drawPixmap(bw, iy0 + bw, self._overlay_pixmap)
+            painter.drawPixmap(bw + self._img_dx, iy0 + bw + self._img_dy,
+                               self._overlay_pixmap)
 
         # ===== 外層邊框（V2 ORANGE / alert 時 YELLOW，圓角）=====
         border_color = self.COLOR_FLASH if self._flash_active else self.COLOR_BORDER
