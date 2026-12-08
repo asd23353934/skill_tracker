@@ -69,7 +69,13 @@ pip install -r requirements.txt
 python -m pytest tests/ -v
 ```
 
-UI 層以根目錄的 `verify_*.py` 腳本驗證（各自獨立執行，全綠 exit 0）。
+UI 層以 `verify/` 底下的腳本驗證（各自獨立執行，全綠 exit 0）：
+
+```bash
+python verify/verify_skill_page_v2.py
+```
+
+一律從專案根目錄執行；腳本自己會把根目錄補進 `sys.path`。
 
 ---
 

@@ -21,10 +21,6 @@ nul
 Thumbs.db
 Desktop.ini
 
-# Misc artifacts
-.spectra/
-openspec/.vector-search.db*
-
 # Images
 images/mapleworld
 

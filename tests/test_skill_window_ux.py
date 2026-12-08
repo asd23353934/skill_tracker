@@ -1,6 +1,6 @@
 """倒數小窗體驗改善 — 最後階段文字警示色 / hover 資訊 / 多排行距 / 滑鼠穿透
 
-數值對照 openspec change countdown-window-ux 的 spec 範例表。
+數值為當初規格訂下的範例表（提前提示門檻轉黃、最後 3 秒轉紅），改行為前先改這裡。
 """
 
 import os

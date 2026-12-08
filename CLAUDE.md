@@ -1,39 +1,8 @@
-<!-- SPECTRA:START v1.0.2 -->
-
-# Spectra Instructions
-
-This project uses Spectra for Spec-Driven Development(SDD). Specs live in `openspec/specs/`, change proposals in `openspec/changes/`.
-
-## Use `/spectra-*` skills when:
-
-- A discussion needs structure before coding → `/spectra-discuss`
-- User wants to plan, propose, or design a change → `/spectra-propose`
-- Tasks are ready to implement → `/spectra-apply`
-- There's an in-progress change to continue → `/spectra-ingest`
-- User asks about specs or how something works → `/spectra-ask`
-- Implementation is done → `/spectra-archive`
-- Commit only files related to a specific change → `/spectra-commit`
-
-## Workflow
-
-discuss? → propose → apply ⇄ ingest → archive
-
-- `discuss` is optional — skip if requirements are clear
-- Requirements change mid-work? Plan mode → `ingest` → resume `apply`
-
-## Parked Changes
-
-Changes can be parked（暫存）— temporarily moved out of `openspec/changes/`. Parked changes won't appear in `spectra list` but can be found with `spectra list --parked`. To restore: `spectra unpark <name>`. The `/spectra-apply` and `/spectra-ingest` skills handle parked changes automatically.
-
-<!-- SPECTRA:END -->
-
-
 # 參考來源 — hsin-dev-notes
 
 本專案開發時請同時參考 `~/Desktop/gitlab/hsin-dev-notes/`（個人跨專案知識庫）。對話開始時依需要讀以下檔案：
 
 - `_global/rules.md` — 全域長期指令（語言、回覆風格、版本驗證、debug 流程；最高優先）
-- `_shared/spectra.md` — Spectra SDD 慣例（本專案有用 Spectra）
 - `python/conventions.md` — Python 共通寫法慣例（型別 hint、命名、logging、try/except）
 - `python/errors.md` — Python 踩坑紀錄（遇錯先查）
 
