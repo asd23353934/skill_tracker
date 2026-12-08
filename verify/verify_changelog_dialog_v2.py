@@ -19,6 +19,15 @@ _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)
 
 import sys
 
+# Windows 主控台預設 cp950，編不出本檔輸出用到的字元（≈ ✓ ⚠ emoji…）。
+# 少了這段，腳本會在 print 當下 UnicodeEncodeError 掛掉 —— 即使它要驗的
+# 東西早就跑完而且是對的，照樣 exit 1。
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
 from PySide6.QtCore import QEvent, QObject
 from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
