@@ -4,9 +4,11 @@
 
 ## 命名空間隔離
 
-系統維護兩個獨立快捷鍵命名空間：**技能** 與 **怪物**。
-相同按鍵可同時指定給一個技能與一個怪物，兩者互不衝突。
-衝突清除僅在同一命名空間內執行。
+系統維護兩個獨立快捷鍵命名空間：**技能** 與 **指令**（指令頁，含
+指令下特定名稱）。相同按鍵可同時指定給一個技能與一個指令：
+
+- 設定時互不清除 —— 衝突清除僅在同一命名空間內執行
+- 觸發時也不互斥 —— 同一按鍵兩邊都綁了，技能與指令會一起觸發
 
 ## 執行緒安全
 
@@ -72,12 +74,13 @@ class HotkeyManager:
 
         前置條件：目前不在捕捉模式（waiting_for 為 None）
         後置效果：
-          - waiting_for 設為 skill_id（可為技能或怪物 ID）
+          - waiting_for 設為 skill_id（技能 ID，或指令頁的
+            cmd_key / "cmd_key::name"）
           - enabled 設為 False（暫停正常快捷鍵觸發）
           - header 顯示等待提示（ACCENT_YELLOW）
 
         Args:
-            skill_id:   目標技能或怪物的 ID
+            skill_id:   目標技能 ID，或指令頁的快捷鍵目標字串
             skill_name: 顯示名稱（用於提示訊息）
         """
         self.waiting_for = skill_id
@@ -188,9 +191,8 @@ class HotkeyManager:
             )
             is_command = command_target is not None
 
-            # 清除相同快捷鍵（技能與指令互相獨立，不互相衝突）
             if is_skill:
-                # 僅清除其他技能的重複快捷鍵
+                # 先清掉其他技能的同一按鍵（技能與指令互相獨立，不互相清除）
                 for sid, skill in self.app.skill_manager.get_all_skills().items():
                     if skill.get("hotkey") == key_str and sid != waiting_id:
                         skill["hotkey"] = ""
@@ -198,8 +200,7 @@ class HotkeyManager:
                             0, lambda s=sid: self.app.update_hotkey_display(s, "", False)
                         )
 
-            if is_skill:
-                # 設定技能快捷鍵
+                # 再設定目標技能
                 skill = self.app.skill_manager.get_skill(waiting_id)
                 skill["hotkey"] = key_str
                 self.app.after(

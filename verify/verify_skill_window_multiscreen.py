@@ -112,7 +112,6 @@ def main() -> int:
         skill_id="multiscreen_demo",
         window_size=window_size,
         skill_image_path=icon if os.path.exists(icon) else None,
-        title="跨螢幕測試",
         on_drag_start=wm.on_drag_start,
         on_drag_motion=wm.on_drag_motion,
     )

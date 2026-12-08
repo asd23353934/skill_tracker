@@ -4,7 +4,7 @@
 實作 HotkeyManager 期待的 header.show_hotkey_hint(text, color) / clear_hotkey_hint()
 介面，取代 main_v2.py 原本的 _NoopHeader（只印 console，封裝成 exe 後使用者完全看不到，
 等於整個捕捉流程沒有任何提示）。用一個置頂浮動小窗清楚顯示提示，涵蓋所有走
-HotkeyManager.begin_capture 的情境：技能／怪物／指令（含指令下特定名稱）快捷鍵設定。
+HotkeyManager.begin_capture 的情境：技能／指令（含指令下特定名稱）快捷鍵設定。
 
 顯示流程（HotkeyManager 既有邏輯，本模組只負責「顯示」這一半，不改動觸發時機）：
     進入捕捉模式 → show_hotkey_hint(黃字「請按下…」)         —— 一直顯示到按下按鍵為止

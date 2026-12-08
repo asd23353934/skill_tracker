@@ -22,7 +22,7 @@ from src.ui_v2.lucide import lucide_pixmap
 
 
 class SkillWindow(DpiSizeGuardMixin, QWidget):
-    """技能/怪物倒數浮動視窗 — QPainter 繪製（V2 配色 + 圓角）"""
+    """技能倒數浮動視窗 — QPainter 繪製（V2 配色 + 圓角）"""
 
     # V2 調性常量（顏色／字型家族，不含任何尺寸）
     COLOR_BORDER       = V2Theme.ORANGE         # 外層邊框：V2 主 CTA
@@ -82,8 +82,6 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         sound_manager  = None,
         sound_filename = "",
         alert_sound_filename = "",
-        title          = None,
-        idle_start     = False,
         enable_end_sound   = None,
         enable_alert_sound = None,
         urgent_color_enabled = True,
@@ -91,13 +89,13 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         """初始化倒數視窗
 
         Args:
-            skill:               技能/怪物資料字典
+            skill:               技能資料字典
             player:              玩家名稱
             position:            (x, y) 視窗位置
             skill_image:         預留（舊版 PhotoImage，Qt 版本不使用）
             on_close:            視窗關閉回調 callback(window)
             enable_sound:        是否啟用音效
-            skill_id:            技能/怪物 ID
+            skill_id:            技能 ID
             is_permanent:        是否常駐
             is_loop:             是否循環
             start_at_zero:       是否從 0 開始（常駐技能）
@@ -113,8 +111,6 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
             sound_manager:       音效管理器
             sound_filename:      完成音效
             alert_sound_filename: 提示音效
-            title:               標題文字（可選）
-            idle_start:          是否以 idle 狀態啟動（常駐 / 循環技能）
             urgent_color_enabled: 最後階段（剩餘 ≤ 提前提示秒數）倒數文字是否變色
         """
         # 無邊框透明置頂工具視窗。
@@ -144,8 +140,6 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self.is_loop             = is_loop
         self.skill_image         = skill_image      # 保留相容性，Qt 版本不使用
         self._skill_image_path   = skill_image_path
-        self.title               = title
-        self.idle_start          = idle_start
         # 圖片下方要顯示的按鍵（skill dict 內的 hotkey）；空字串不顯示
         self._hotkey             = str((skill or {}).get("hotkey") or "").strip()
 
@@ -169,7 +163,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self.on_drag_motion      = on_drag_motion
         self.on_drag_end         = on_drag_end
 
-        self.total     = skill.get("cooldown") or skill.get("respawn_time", 0)
+        self.total     = skill.get("cooldown") or 0
         self.remaining = 0 if start_at_zero else self.total
 
         self.running    = False
@@ -245,7 +239,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
 
     @staticmethod
     def _text_area_height(window_size: int) -> int:
-        """倒數文字區高度（技能 / 怪物一致，確保圖片區域對齊）"""
+        """倒數文字區高度（與 layout_height 共用同一組計算，確保圖片區域對齊）"""
         return int(window_size * 0.5)
 
     @staticmethod
@@ -255,7 +249,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
 
     @classmethod
     def layout_height(cls, window_size: int) -> int:
-        """有按鍵字幕、無標題的小窗總高度 —— WindowManager 多排排列的行距基準
+        """有按鍵字幕的小窗總高度 —— WindowManager 多排排列的行距基準
 
         與 _calc_dimensions 共用同一組區塊高度計算，兩邊不會各自漂移。
 
@@ -277,9 +271,8 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self._canvas_width = ws + bw * 2
 
         self._text_height = self._text_area_height(ws)
-        self._title_height = max(18, int(ws * 0.28)) if self.title else 0
 
-        self._img_y0     = self._text_height + self._title_height
+        self._img_y0     = self._text_height
         self._img_y1     = self._img_y0 + ws + bw * 2
         self._text_y     = self._text_height // 2    # 文字垂直中心
 
@@ -406,10 +399,6 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         # ===== 計時文字（倒數 / 正數）=====
         self._paint_timer_text(painter, cw)
 
-        # ===== 標題文字（僅 countdown 模式且有設定 title）=====
-        if self.title:
-            self._paint_title_text(painter, cw)
-
         # ===== 技能圖片（含遮罩）=====
         if self._overlay_pixmap and not self._overlay_pixmap.isNull():
             painter.drawPixmap(bw, iy0 + bw, self._overlay_pixmap)
@@ -468,31 +457,6 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         # 主文字（最後階段改警示色，見 _text_color_for）
         painter.setPen(QColor(self._timer_text_color))
         painter.drawText(text_rect, flags, text)
-
-    def _paint_title_text(self, painter: QPainter, cw: int):
-        """繪製技能標題（緊貼圖片上方）"""
-        title_font_size = max(9, int(self.window_size * 0.17))
-        font            = QFont(self.FONT_FAMILY, title_font_size)
-        font.setBold(True)
-        painter.setFont(font)
-
-        title_rect = QRect(0,
-                           self._text_height,
-                           cw,
-                           self._title_height)
-        flags = Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
-
-        # 描邊
-        painter.setPen(QColor(self.COLOR_OUTLINE))
-        for dx in (-1, 0, 1):
-            for dy in (-1, 0, 1):
-                if dx == 0 and dy == 0:
-                    continue
-                painter.drawText(title_rect.translated(dx, dy), flags, self.title)
-
-        # 主文字
-        painter.setPen(QColor(self.COLOR_TEXT))
-        painter.drawText(title_rect, flags, self.title)
 
     def _fit_hotkey_font(self, text: str, max_w: int, base_size: int,
                          min_size: int = 6):
@@ -737,10 +701,10 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
     def _info_tooltip_text(self) -> str:
         """組出本體 hover 的資訊 tooltip（rich text，每項一行）
 
-        名稱 / 快捷鍵可能來自使用者輸入（怪物名稱），一律 html.escape 後再以
-        <br> 串接，避免被 QToolTip 當成 rich text 標籤解讀。
+        名稱來自 config.json、快捷鍵來自使用者按鍵，都不保證不含標記字元；
+        一律 html.escape 後再以 <br> 串接，避免被 QToolTip 當成 rich text 解讀。
         """
-        name = self.title or (self.skill or {}).get("name", "")
+        name = (self.skill or {}).get("name", "")
         lines = [
             str(name),
             f"剩餘 {self._fmt_duration(self._time_left())} / 共 {self._fmt_duration(self.total)}",
@@ -839,7 +803,6 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         由小窗上的重置鈕觸發。不播完成音、不觸發提前提示。歸零之後：
 
         - 常駐 / 循環技能 → 停在 0 待機，可再按快捷鍵重新計時（循環不自動續跑）
-        - 怪物正數視窗     → 回到 0 待機
         - 一般技能         → 比照自然結束，短暫顯示 0 後自動關閉
         """
         if self._closed:
@@ -1004,7 +967,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         alert_enabled —— 變色是無聲提示，沒開提前提示的技能一樣受益。
 
         Args:
-            time_left: 剩餘秒數（浮點；怪物正數模式為距離目標時間）
+            time_left: 剩餘秒數（浮點）
 
         Returns:
             COLOR_TEXT / COLOR_URGENT / COLOR_URGENT_FINAL

@@ -337,10 +337,10 @@ class WindowManager:
         return height + self.V_GAP
 
     def _slot_ids(self) -> list[str]:
-        """小窗的固定排列順序：有設定的技能（依技能頁排列，含拖曳排序）→ 有設定的怪物
+        """小窗的固定排列順序：有設定的技能，依技能頁排列（含拖曳排序）
 
-        「有設定」= 技能有快捷鍵／常駐／循環（與技能頁「只看已設定」相同），
-        怪物有快捷鍵／常駐。顯示中的小窗依此順序緊密排列（見 _layout_indices）。
+        「有設定」= 有快捷鍵／常駐／循環（與技能頁「只看已設定」相同）。
+        顯示中的小窗依此順序緊密排列（見 _layout_indices）。
         """
         app = self.app
         ids: list[str] = []
@@ -385,7 +385,7 @@ class WindowManager:
         """計算小窗位置（從右往左；超過一排往上疊）
 
         Args:
-            skill_id: 技能／怪物 ID（呼叫前須已加入 window_order）
+            skill_id: 技能 ID（呼叫前須已加入 window_order）
             indices:  _layout_indices() 結果；批次重排時傳入避免重算
         """
         if indices is None:
@@ -407,7 +407,7 @@ class WindowManager:
                 self.active_windows[skill_id].update_position(x, y)
 
     def close_all(self):
-        """關閉所有技能/怪物視窗（切換配置、套用新設定時使用）"""
+        """關閉所有技能小窗（切換配置、套用新設定時使用）"""
         for sid in list(self.active_windows.keys()):
             try:
                 self.active_windows[sid].close()

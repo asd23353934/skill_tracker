@@ -329,7 +329,7 @@ class AppCoreMixin:
             self._refresh_window_slots()
 
     def _refresh_window_slots(self):
-        """「有設定」的技能／怪物變動 → 小窗固定位置重排
+        """「有設定」的技能變動 → 小窗固定位置重排
 
         快捷鍵可能在 pynput 執行緒設定，有 after() 就排回主執行緒再動 UI。
         """

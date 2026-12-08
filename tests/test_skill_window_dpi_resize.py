@@ -37,7 +37,6 @@ def win(qapp):
         enable_sound=False,
         skill_id="dpi_test",
         window_size=64,
-        title="測試",
     )
     qapp.processEvents()
     yield w

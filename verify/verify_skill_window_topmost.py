@@ -81,7 +81,6 @@ def main():
         window_size=96,
         skill_image_path=ICON if os.path.exists(ICON) else None,
         sound_manager=None,
-        title="置頂測試",
     )
     app.processEvents()
     hwnd = int(win.winId())

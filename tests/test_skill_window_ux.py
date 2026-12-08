@@ -175,7 +175,7 @@ def test_mode_label(qapp, kwargs, label):
 
 def test_info_tooltip_escapes_name(qapp):
     w = _make(qapp, skill={"name": "<b>王</b>", "cooldown": 60},
-              idle_start=True, start_at_zero=True)
+              start_at_zero=True)
     try:
         first = w._info_tooltip_text().split("<br>")[0]
         assert first == "&lt;b&gt;王&lt;/b&gt;"

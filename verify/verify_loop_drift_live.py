@@ -60,7 +60,6 @@ skillwin = SkillWindow(
     window_size=96,
     skill_image_path=ICON if os.path.exists(ICON) else None,
     sound_manager=None,
-    title="循環測試",
 )
 
 start_perf = time.perf_counter()
