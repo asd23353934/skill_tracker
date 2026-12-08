@@ -77,6 +77,21 @@ python verify/verify_skill_page_v2.py
 
 一律從專案根目錄執行；腳本自己會把根目錄補進 `sys.path`。
 
+### 改動跨層時務必跑這支
+
+```bash
+python verify/verify_app_wiring.py
+```
+
+`tests/` 與其他 `verify/` 腳本都用 fake / MagicMock 當 app 替身測單一元件，替身是照
+「當下的介面」寫的 —— 所以某一層改名或搬家、另一層還在呼叫舊的，這類接線斷裂全部
+測綠也抓不到，只有真的開 app 才會炸。`verify_app_wiring.py` 不用任何替身，建真正的
+`V2AppContext` + 每一頁 + 側邊欄 + 主視窗，專門守這一塊。
+
+新增 / 移除頁面、改 `AppCoreMixin` 的欄位或方法、動 `page_registry.py`、
+搬 manager 的位置之後都該跑一次。它把使用者資料導到暫存目錄，不會動到你自己的
+`config_user.json` / `profiles/`，也不依賴你本機的設定。
+
 ---
 
 ## 個別步驟（僅供除錯，正常發布不要單獨跑）

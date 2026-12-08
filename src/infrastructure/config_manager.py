@@ -193,8 +193,6 @@ class ConfigManager:
                     user = json.load(f)
                 if isinstance(user.get('settings'), dict):
                     self.config['settings'] = user['settings']
-                if isinstance(user.get('overlays'), list):
-                    self.config['overlays'] = user['overlays']
                 return
             except Exception as e:
                 print(f"無法載入 config_user.json: {e}")
