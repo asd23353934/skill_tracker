@@ -148,7 +148,7 @@ def _text_btn(text: str, icon: str = None,
             ic_color = T.RED
         else:
             ic_color = T.TEXT_DIM
-        btn.setIcon(lucide_icon(icon, ic_color, 14, stroke=1.6))
+        btn.setIcon(lucide_icon(icon, ic_color, 14, stroke=2.0))
         btn.setIconSize(QSize(14, 14))
 
     if kind == "primary":

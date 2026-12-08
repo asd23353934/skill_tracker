@@ -73,7 +73,7 @@ class CommandHotkeyOverlayV2(QWidget):
         head.addWidget(title)
         head.addStretch()
         close_btn = QLabel()
-        close_btn.setPixmap(lucide_pixmap("x", T.TEXT_DIM, 14, stroke=1.8))
+        close_btn.setPixmap(lucide_pixmap("x", T.TEXT_DIM, 14, stroke=2.0))
         close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         close_btn.setStyleSheet("background: transparent;")
         close_btn.mousePressEvent = lambda e: self.close()

@@ -58,7 +58,7 @@ class WinCtrlBtn(QPushButton):
             self.KIND_MAX:   "square",
             self.KIND_CLOSE: "x",
         }
-        pix = lucide_pixmap(name_map[self._kind], col, 14, stroke=1.6)
+        pix = lucide_pixmap(name_map[self._kind], col, 14, stroke=2.0)
         x = (self.width() - 14) // 2
         y = (self.height() - 14) // 2
         p.drawPixmap(x, y, pix)
@@ -76,7 +76,7 @@ class UpdateChip(QPushButton):
         self.setVisible(False)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedHeight(22)
-        self.setIconSize(QSize(12, 12))
+        self.setIconSize(QSize(14, 14))
         self.setStyleSheet(
             f"QPushButton {{"
             f" background: transparent;"
@@ -98,8 +98,8 @@ class UpdateChip(QPushButton):
             self._latest = ""
             return
         self._latest = version
-        self._icon_idle  = QIcon(lucide_pixmap("arrow-up-circle", T.ORANGE, 12, stroke=2.0))
-        self._icon_hover = QIcon(lucide_pixmap("arrow-up-circle", "#ffffff", 12, stroke=2.0))
+        self._icon_idle  = QIcon(lucide_pixmap("arrow-up-circle", T.ORANGE, 14, stroke=2.0))
+        self._icon_hover = QIcon(lucide_pixmap("arrow-up-circle", "#ffffff", 14, stroke=2.0))
         self.setIcon(self._icon_idle)
         self.setText(f"v{version}")
         self.setToolTip(f"點擊更新到 v{version}")

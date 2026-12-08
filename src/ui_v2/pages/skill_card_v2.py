@@ -253,10 +253,12 @@ class _ChipResetBtn(QPushButton):
     def paintEvent(self, e):  # noqa: N802
         super().paintEvent(e)
         col = T.RED if self._hover else (self._accent or T.TEXT_DIM)
-        pix = lucide_pixmap("rotate-ccw", col, 12, stroke=2.0)
+        # 22x22 鈕內留 3px：12px 時 ↺ 箭頭的轉角會和圓弧糊成一塊（兩條線距離 < 1px）
+        icon_sz = 16
+        pix = lucide_pixmap("rotate-ccw", col, icon_sz, stroke=2.0)
         p = QPainter(self)
-        x = (self.width() - 12) // 2
-        y = (self.height() - 12) // 2
+        x = (self.width() - icon_sz) // 2
+        y = (self.height() - icon_sz) // 2
         p.drawPixmap(x, y, pix)
         p.end()
 
@@ -337,8 +339,8 @@ class SkillIconBadge(QFrame):
 class DragHandle(QLabel):
     """六點把手：按住移動超過系統拖曳距離就呼叫 on_drag()（由呼叫端啟動 QDrag）"""
 
-    WIDTH = 12
-    ICON = 12
+    WIDTH = 14
+    ICON = 14
 
     def __init__(self, on_drag, tooltip: str = "按住拖曳調整順序", parent=None):
         super().__init__(parent)

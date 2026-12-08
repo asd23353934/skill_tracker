@@ -55,7 +55,7 @@ def make_primary_button(text: str, *, padding: str = "0 14px",
 def icon_button(icon: str, tooltip: str, *, size: int = 24,
                 icon_size: int = None, color: str = None,
                 bordered: bool = False, hover_red: bool = False,
-                stroke: float = 1.8) -> QPushButton:
+                stroke: float = 2.0) -> QPushButton:
     """建立「只有圖示」的方形按鈕（卡片右上角的複製／編輯／刪除那種）。
 
     各頁原本各自刻一份幾乎相同的 QSS 樣板，收斂於此。
@@ -68,7 +68,8 @@ def icon_button(icon: str, tooltip: str, *, size: int = 24,
         color:     圖示顏色，預設 TEXT_DIM
         bordered:  是否畫外框（False = 純透明無框）
         hover_red: hover 底色用紅色（刪除類的破壞性操作）
-        stroke:    lucide 線寬
+        stroke:    lucide 線寬（預設 2.0 ＝ lucide 原生；24 格的線寬，
+                   實際粗細會隨 icon_size 等比縮小）
 
     Returns:
         已套樣式與手型游標的 QPushButton（呼叫端自行 connect）
@@ -180,7 +181,7 @@ class IconBadge(QFrame):
     def paintEvent(self, e):  # noqa: N802
         super().paintEvent(e)
         icon_size = max(10, int(self._size * 0.55))
-        pix = lucide_pixmap(self._glyph, self._accent, icon_size, stroke=1.8)
+        pix = lucide_pixmap(self._glyph, self._accent, icon_size, stroke=2.0)
         p = QPainter(self)
         x = (self._size - icon_size) // 2
         y = (self._size - icon_size) // 2

@@ -541,8 +541,8 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         painter.setBrush(QBrush(bg_color))
         painter.drawRoundedRect(QRectF(rect), V2Theme.R_SM, V2Theme.R_SM)
 
-        icon_sz = 10                                           # 在 16×16 按鈕內留 3px padding
-        pix     = lucide_pixmap(icon_name, fg_color.name(), icon_sz, stroke=1.8)
+        icon_sz = 12                                           # 在 16×16 按鈕內留 2px padding
+        pix     = lucide_pixmap(icon_name, fg_color.name(), icon_sz, stroke=2.0)
         px      = rect.x() + (rect.width()  - icon_sz) // 2
         py      = rect.y() + (rect.height() - icon_sz) // 2
         painter.drawPixmap(px, py, pix)

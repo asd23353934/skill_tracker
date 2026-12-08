@@ -323,7 +323,7 @@ class _VersionHeader(QWidget):
 
     toggled = Signal()
 
-    CHEVRON = 12
+    CHEVRON = 14
 
     def __init__(self, entry: VersionEntry, latest: bool, collapsible: bool,
                  parent=None):

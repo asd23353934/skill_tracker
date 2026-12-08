@@ -237,7 +237,7 @@ class MapleWorldPageV2(QWidget):
 
         folder_lbl = QLabel()
         folder_lbl.setFixedSize(18, 18)
-        folder_lbl.setPixmap(lucide_pixmap("folder-open", T.YELLOW, 18, stroke=1.6))
+        folder_lbl.setPixmap(lucide_pixmap("folder-open", T.YELLOW, 18, stroke=2.0))
         folder_lbl.setStyleSheet("background: transparent;")
         ph.addWidget(folder_lbl)
 
@@ -258,8 +258,8 @@ class MapleWorldPageV2(QWidget):
         browse_btn = QPushButton("瀏覽")
         browse_btn.setFixedHeight(30)
         browse_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        browse_btn.setIcon(lucide_icon("folder-open", T.TEXT, 13, stroke=1.6))
-        browse_btn.setIconSize(QSize(13, 13))
+        browse_btn.setIcon(lucide_icon("folder-open", T.TEXT, 15, stroke=2.0))
+        browse_btn.setIconSize(QSize(15, 15))
         browse_btn.setStyleSheet(
             f"QPushButton {{ color: {T.TEXT}; background: {T.BG_INPUT};"
             f" border: 1px solid {T.BORDER}; border-radius: {T.R_SM}px;"
@@ -272,8 +272,8 @@ class MapleWorldPageV2(QWidget):
 
         scan_btn = make_primary_button("掃描資源", font_size=11, weight=700, height=30)
         self._scan_btn = scan_btn
-        scan_btn.setIcon(lucide_icon("search", "#ffffff", 13, stroke=1.8))
-        scan_btn.setIconSize(QSize(13, 13))
+        scan_btn.setIcon(lucide_icon("search", "#ffffff", 15, stroke=2.0))
+        scan_btn.setIconSize(QSize(15, 15))
         scan_btn.clicked.connect(self._on_scan)
         ph.addWidget(scan_btn)
 

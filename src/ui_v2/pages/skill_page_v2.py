@@ -150,7 +150,7 @@ class SkillPageV2(QWidget):
         h.setContentsMargins(8, 0, 4, 0)
         h.setSpacing(4)
         icon = QLabel()
-        icon.setPixmap(lucide_pixmap("search", T.TEXT_DIM, 13, stroke=1.8))
+        icon.setPixmap(lucide_pixmap("search", T.TEXT_DIM, 15, stroke=2.0))
         icon.setStyleSheet("background: transparent; border: none;")
         h.addWidget(icon)
         self._search = QLineEdit()
@@ -269,8 +269,8 @@ class SkillPageV2(QWidget):
         from PySide6.QtGui import QIcon
         from PySide6.QtCore import QSize as _QSize
         manage_btn = QPushButton()
-        manage_btn.setIcon(QIcon(lucide_pixmap("settings", T.TEXT_DIM, 14, stroke=1.6)))
-        manage_btn.setIconSize(_QSize(14, 14))
+        manage_btn.setIcon(QIcon(lucide_pixmap("settings", T.TEXT_DIM, 16, stroke=2.0)))
+        manage_btn.setIconSize(_QSize(16, 16))
         manage_btn.setFixedSize(28, 28)
         manage_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         manage_btn.setToolTip("配置管理")
@@ -299,7 +299,7 @@ class SkillPageV2(QWidget):
         from src.ui_v2.lucide import lucide_icon
         from PySide6.QtCore import QSize
         btn = QPushButton()
-        btn.setIcon(lucide_icon("info", T.ORANGE, 16, stroke=1.8))
+        btn.setIcon(lucide_icon("info", T.ORANGE, 16, stroke=2.0))
         btn.setIconSize(QSize(16, 16))
         btn.setFixedSize(26, 26)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)

@@ -63,7 +63,7 @@ class _PlayBtn(QPushButton):
 
     def paintEvent(self, e):  # noqa: N802
         super().paintEvent(e)
-        pix = lucide_pixmap("play", T.TEXT_HI, 14, stroke=1.8)
+        pix = lucide_pixmap("play", T.TEXT_HI, 14, stroke=2.0)
         p = QPainter(self)
         x = (self.width() - 14) // 2
         y = (self.height() - 14) // 2

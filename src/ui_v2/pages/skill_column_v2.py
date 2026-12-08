@@ -54,7 +54,7 @@ class _GroupHeader(QWidget):
     toggled = Signal()
     drag_requested = Signal()
 
-    CHEVRON_SIZE = 12
+    CHEVRON_SIZE = 14
 
     def __init__(self, name: str, count: int, collapsed: bool, parent=None):
         super().__init__(parent)
@@ -211,7 +211,7 @@ class SkillColumnV2(Card):
                 # 停用（篩選中）時圖示轉淡，否則看不出無法點
                 qicon = btn.icon()
                 qicon.addPixmap(
-                    lucide_pixmap(icon, T.TEXT_MUTED,btn.iconSize().width(), stroke=1.8),
+                    lucide_pixmap(icon, T.TEXT_MUTED,btn.iconSize().width(), stroke=2.0),
                     QIcon.Mode.Disabled,
                 )
                 btn.setIcon(qicon)

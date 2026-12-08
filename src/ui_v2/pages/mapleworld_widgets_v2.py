@@ -298,8 +298,8 @@ class _AssetCard(QFrame):
             save_btn.setFixedSize(20, 18)
             save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             save_btn.setToolTip("另存新檔")
-            save_btn.setIcon(lucide_icon("save", T.TEXT_DIM, 11, stroke=1.8))
-            save_btn.setIconSize(QSize(11, 11))
+            save_btn.setIcon(lucide_icon("save", T.TEXT_DIM, 14, stroke=2.0))
+            save_btn.setIconSize(QSize(14, 14))
             save_btn.setStyleSheet(
                 f"QPushButton {{ background: {T.BG_INPUT};"
                 f" border: 1px solid {T.BORDER}; border-radius: 6px; }}"
@@ -391,7 +391,7 @@ class _TabBtn(QPushButton):
         else:
             color = T.TEXT_DIM
             bg    = "transparent"
-        self.setIcon(lucide_icon(self._icon, color, 14, stroke=1.6))
+        self.setIcon(lucide_icon(self._icon, color, 14, stroke=2.0))
         self.setIconSize(QSize(14, 14))
         self.setText(f"  {self._label}")
         self.setStyleSheet(

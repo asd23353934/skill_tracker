@@ -370,7 +370,7 @@ class _NeedsNameCard(QFrame):
         add_row.addWidget(self._input, 1)
 
         copy_btn = make_primary_button("新增並複製", padding="0 16px", weight=700, height=32)
-        copy_btn.setIcon(lucide_icon("copy", "#ffffff", 14, stroke=1.8))
+        copy_btn.setIcon(lucide_icon("copy", "#ffffff", 14, stroke=2.0))
         copy_btn.setIconSize(QSize(14, 14))
         copy_btn.clicked.connect(self._on_add_submit)
         add_row.addWidget(copy_btn)
@@ -594,7 +594,7 @@ class CommandPageV2(QWidget):
         lay.addWidget(self._make_hotkey_chip(cmd))
 
         copy_btn = make_primary_button("複製", padding="0 16px", weight=700, height=26)
-        copy_btn.setIcon(lucide_icon("copy", "#ffffff", 14, stroke=1.8))
+        copy_btn.setIcon(lucide_icon("copy", "#ffffff", 14, stroke=2.0))
         copy_btn.setIconSize(QSize(14, 14))
         copy_btn.clicked.connect(lambda _=False, c=cmd: self._copy(c.template))
         lay.addWidget(copy_btn)

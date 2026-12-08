@@ -79,8 +79,9 @@ def test_physical_size_and_dpr():
         (2.0,  16, 32),
         # 下面兩筆是 .5 的邊界：Python 的 round() 是 banker's rounding（往偶數靠），
         # 16.5 → 16、22.5 → 22。釘住它，改用 math.ceil / floor 時這裡會紅。
-        (1.5,  11, 16),   # 全 app 最小的 icon（收支存檔），11 × 1.5 = 16.5
-        (1.25, 18, 22),   # 側邊欄齒輪，18 × 1.25 = 22.5
+        # （尺寸本身不綁任何 UI，純粹挑能踩到 .5 的組合）
+        (1.5,  11, 16),   # 11 × 1.5 = 16.5
+        (1.25, 18, 22),   # 18 × 1.25 = 22.5
     ):
         pix = _pixmap_at(dpr, size=size)
         check(f"dpr {dpr} size {size} → 實體寬 {expect_phys}", pix.width(), expect_phys)

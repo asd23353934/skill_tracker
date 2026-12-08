@@ -35,7 +35,7 @@ class _CloseBtn(QPushButton):
             p.setPen(Qt.PenStyle.NoPen)
             p.drawRoundedRect(2, 2, self.width() - 4, self.height() - 4, 6, 6)
         col = "#ffffff" if self._hover else T.TEXT_DIM
-        pix = lucide_pixmap("x", col, 14, stroke=1.8)
+        pix = lucide_pixmap("x", col, 14, stroke=2.0)
         x = (self.width() - 14) // 2
         y = (self.height() - 14) // 2
         p.drawPixmap(x, y, pix)

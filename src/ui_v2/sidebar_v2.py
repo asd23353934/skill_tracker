@@ -87,8 +87,8 @@ class SidebarV2(QWidget):
 
         # ── 底部設定（小巧、低調）──
         settings = QPushButton()
-        settings.setIcon(lucide_icon("settings", T.TEXT_MUTED, 18, stroke=1.6))
-        settings.setIconSize(QSize(18, 18))
+        settings.setIcon(lucide_icon("settings", T.TEXT_MUTED, 20, stroke=2.0))
+        settings.setIconSize(QSize(20, 20))
         settings.setFixedSize(36, 36)
         settings.setCursor(Qt.CursorShape.PointingHandCursor)
         settings.setToolTip("設定")
@@ -163,7 +163,7 @@ class SidebarV2(QWidget):
     def _apply_states(self):
         for k, b in self._items.items():
             color = T.ORANGE if k == self.current else T.TEXT_DIM
-            b.setIcon(lucide_icon(b._icon_name, color, 20, stroke=1.6))
+            b.setIcon(lucide_icon(b._icon_name, color, 20, stroke=2.0))
 
     def _select(self, key):
         if key == self.current:
