@@ -16,7 +16,7 @@
 - `PAGE_REGISTRY` 每一頁都 build 得起來，且 `show()` 過（卡片是在 showEvent 才建的）
 - 側邊欄導覽項與 `PAGE_REGISTRY` 同步（key 與順序一致）
 - `V2AppContext` 的 manager / service 欄位齊全
-- 已移除的功能（浮動圖片 / 怪物重生）沒有從任何一層復活
+- 已移除的功能（浮動圖片 / 怪物重生 / 資源中心）沒有從任何一層復活
 - 快捷鍵「技能」「指令」兩個命名空間的入口仍在
 - `PreviewWindow`（主視窗）build 得起來
 - 首次安裝路徑：空白 user 目錄會自建 `config_user.json` 與預設配置
@@ -108,13 +108,6 @@ def _redirect_user_data(tmp_dir: str) -> None:
         lambda self, legacy_dir: None
     )
 
-    # 資源中心的分類快取是 module 常量（import 時就算好），直接改值
-    from src.ui_v2.pages import mapleworld_widgets_v2 as mapleworld_widgets_mod
-
-    mapleworld_widgets_mod.CLASSIFY_CACHE_PATH = os.path.join(
-        tmp_dir, "mapleworld_classify_cache.json"
-    )
-
 
 # ════════════════════════════════════════════════════════════
 # 檢查項
@@ -128,6 +121,7 @@ def test_page_registry_shape(registry):
     check("key 不重複", len(set(keys)), len(keys))
     check("浮動圖片頁已移除", "overlay" in keys, False)
     check("怪物重生頁已移除", "monster" in keys, False)
+    check("資源中心頁已移除", "mapleworld" in keys, False)
 
     incomplete = [
         spec.key for spec in registry
@@ -155,7 +149,7 @@ def test_context_backing(ctx):
 
 
 def test_removed_features_stay_removed(ctx):
-    """浮動圖片 / 怪物重生：各層都不該再有殘留"""
+    """浮動圖片 / 怪物重生 / 資源中心：各層都不該再有殘留"""
     check("ctx 無 overlay_manager", hasattr(ctx, "overlay_manager"), False)
     check("ctx 無 overlay_page", hasattr(ctx, "overlay_page"), False)
     check("ctx 無 monster_service", hasattr(ctx, "monster_service"), False)
@@ -168,6 +162,16 @@ def test_removed_features_stay_removed(ctx):
         "hotkey_manager 無 _monster_card",
         hasattr(ctx.hotkey_manager, "_monster_card"), False,
     )
+    # 資源中心連 import 都不該再成功（模組已刪）
+    for mod in ("src.ui_v2.pages.mapleworld_page_v2",
+                "src.ui_v2.pages.mapleworld_widgets_v2",
+                "src.infrastructure.mapleworld_scanner"):
+        try:
+            __import__(mod)
+            gone = False
+        except ImportError:
+            gone = True
+        check(f"{mod} 已不存在", gone, True)
 
 
 def test_hotkey_and_window_entry_points(ctx):

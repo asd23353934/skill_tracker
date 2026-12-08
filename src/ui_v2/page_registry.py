@@ -14,7 +14,6 @@ from PySide6.QtWidgets import QWidget
 from src.ui_v2.pages.skill_page_v2 import SkillPageV2
 from src.ui_v2.pages.potion_page_v2 import PotionPageV2
 from src.ui_v2.pages.exp_calculator_page_v2 import ExpCalculatorPageV2
-from src.ui_v2.pages.mapleworld_page_v2 import MapleWorldPageV2
 from src.ui_v2.pages.command_page_v2 import CommandPageV2
 from src.ui_v2.pages.message_page_v2 import MessagePageV2
 
@@ -44,7 +43,6 @@ PAGE_REGISTRY: list[PageSpec] = [
     PageSpec("skill",      "技能總覽", "swords",     "技能倒數",   SkillPageV2),
     PageSpec("potion",     "收支分析", "coins",      "練功收支",   PotionPageV2),
     PageSpec("exp",        "經驗計算", "calculator", "經驗計算器", ExpCalculatorPageV2),
-    PageSpec("mapleworld", "資源中心", "globe",      "MapleWorld", MapleWorldPageV2),
     PageSpec("command",    "快速指令", "keyboard",   "指令",       CommandPageV2),
     PageSpec("message",    "複製訊息", "message-square", "常用訊息", MessagePageV2),
 ]

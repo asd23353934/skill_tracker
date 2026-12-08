@@ -4,7 +4,12 @@
 import os
 
 def collect_images():
-    """收集 images/ 下所有圖片，排除 mapleworld 子目錄"""
+    """收集 images/ 下所有圖片，排除 mapleworld 子目錄
+
+    資源中心功能已移除，但**這條排除不可以跟著刪**：開發機的
+    images/mapleworld/ 是當初掃描產生的使用者資料（可達數百 MB），
+    一旦被收進 datas 就會整包進 release ZIP。
+    """
     result = []
     for root, dirs, files in os.walk('images'):
         dirs[:] = [d for d in dirs if not (os.path.normpath(root) == 'images' and d == 'mapleworld')]
@@ -18,7 +23,7 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=[
-        *collect_images(),          # images/ 排除 mapleworld
+        *collect_images(),          # images/ 排除 mapleworld（見 collect_images）
         ('config.json',         '.'),
         ('icon.ico',            '.'),
         ('icon.png',            '.'),  # V2 sidebar logo runtime 用

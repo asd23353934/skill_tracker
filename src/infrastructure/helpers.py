@@ -67,7 +67,7 @@ def user_data_path(relative_path):
 USER_DATA_FILES = frozenset({
     "config_user.json",             # ConfigManager：全域可變 settings
     "potion_autosave.json",         # ConfigManager：練功水錢自動保存
-    "mapleworld_classify_cache.json",  # mapleworld_widgets_v2：分類快取
+    "mapleworld_classify_cache.json",  # 資源中心（已移除）：舊版留下的分類快取
     "update_log.txt",               # update_launcher.ps1：更新記錄
     "update_failed.txt",            # update_launcher.ps1：失敗 marker
     "error.log",                    # window_manager：視窗建立失敗記錄
@@ -76,7 +76,9 @@ USER_DATA_FILES = frozenset({
 USER_DATA_DIRS = frozenset({
     "profiles",                     # ConfigManager：使用者配置檔
     "potion_saves",                 # ConfigManager：練功水錢存檔
-    "mapleworld",                   # mapleworld_scanner：掃描到的資源圖
+    "mapleworld",                   # 資源中心（已移除）：舊版掃描出的資源圖，
+                                    #   開發機 images/mapleworld/ 可達數百 MB，
+                                    #   規則**不可**跟著功能一起刪 —— 留著擋打包
 })
 
 # 注意：sounds/ 同樣是使用者可寫目錄（SoundManager.sounds_dir 走

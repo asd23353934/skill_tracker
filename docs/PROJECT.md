@@ -40,7 +40,6 @@ src/infrastructure/      # 外部邊界（檔案 I/O、OS、第三方）
   sound_manager.py       # 音效播放 / 清單 / 匯入
   helpers.py             # resource_path / user_data_path / atomic_write_json 等
   updater.py             # 版本更新檢查
-  mapleworld_scanner.py  # MapleWorld 資源掃描（Unity / Web，背景執行緒 + callback）
   window_enum.py         # 視窗列舉 / 前景 exe / PrintWindow 縮圖（Windows ctypes，快捷鍵限定用）
   window_topmost.py      # 置頂重申 SetWindowPos(HWND_TOPMOST, NOACTIVATE)；倒數小窗每次觸發拉回最前且不搶焦點
   key_state.py           # 全域修飾鍵狀態（GetAsyncKeyState）；小窗滑鼠穿透時偵測 Ctrl+Shift 暫時解除
@@ -78,14 +77,13 @@ src/ui_v2/               # V2 UI（正式 UI）
   lucide.py / icons/     # Lucide SVG 圖示載入 + 來源
   pages/
     skill_page_v2.py / skill_column_v2.py / skill_card_v2.py   # 卡片把手 / 分組標題可拖曳排序（同分組內）
-    potion_page_v2.py / mapleworld_page_v2.py
+    potion_page_v2.py
     exp_calculator_page_v2.py # 經驗值計算器（升級時間估算；純邏輯走 exp_service）
     command_page_v2.py        # 指令快速複製（資料驅動 _GROUPS；需名稱者以名稱 chips 增刪改；
                                #   指令/名稱皆可綁快捷鍵，總開關可暫停觸發；
                                #   「顯示快捷鍵小窗」勾選狀態會記住，啟動時還原）
     message_page_v2.py        # 複製訊息（使用者自存的整段話；卡片列表 + 新增/複製/就地編輯/刪除）
     command_hotkey_overlay_v2.py # 指令快捷鍵小窗（按鍵→指令對照）+ 複製回饋小窗（螢幕級浮動提示）
-    mapleworld_widgets_v2.py  # 資源中心卡片 / chip / 縮圖 LRU / 分類 cache
   dialogs/
     base_dialog_v2.py
     skill_detail_dialog_v2.py
