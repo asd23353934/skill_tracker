@@ -96,8 +96,12 @@ class _WindowCard(QFrame):
         p.drawRoundedRect(QRectF(8, 8, _THUMB_W, _THUMB_H), T.R_SM, T.R_SM)
         # 縮圖（置中）
         if self._pix and not self._pix.isNull():
-            px = 8 + (_THUMB_W - self._pix.width()) // 2
-            py = 8 + (_THUMB_H - self._pix.height()) // 2
+            # drawPixmap 會依 dpr 換算成邏輯尺寸作畫，置中也必須用邏輯尺寸算。
+            # 退回用的 lucide 圖示在 HiDPI 螢幕上 width() 是實體像素（size × dpr），
+            # 直接拿來置中會把圖示推出縮圖框外。
+            ratio = self._pix.devicePixelRatio() or 1.0
+            px = 8 + (_THUMB_W - self._pix.width() / ratio) / 2
+            py = 8 + (_THUMB_H - self._pix.height() / ratio) / 2
             p.drawPixmap(int(px), int(py), self._pix)
         # 標題
         p.setPen(QColor(T.TEXT))
