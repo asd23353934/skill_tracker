@@ -65,4 +65,4 @@ from src.ui.theme import AppTheme
 ## 資源路徑
 
 - 所有**打包資源**路徑必須透過 `helpers.resource_path()` 處理，以支援 PyInstaller 打包
-- **使用者資料**路徑（profiles、overlays、sounds）使用 `overlay_manager._user_path()` 模式（執行檔同層目錄）
+- **使用者資料**路徑（profiles、sounds）一律走 `helpers.user_data_path()`（執行檔同層目錄）

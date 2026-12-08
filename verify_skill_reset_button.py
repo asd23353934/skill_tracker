@@ -212,20 +212,6 @@ def test_reset_permanent_idle(app):
     win.close()
 
 
-def test_reset_count_up_idle(app):
-    print("[test_reset_count_up_idle]")
-    win = make_window(
-        skill={"name": "怪物", "respawn_time": 60},
-        count_up=True,
-        is_permanent=True,
-    )
-    win.reset_to_zero()
-    check("怪物正數歸零後待機", (win.running, win.remaining), (False, 0))
-    check("怪物小窗不關閉", win._closed, False)
-
-    win.close()
-
-
 def test_reset_normal_auto_close(app):
     print("[test_reset_normal_auto_close]")
     closed = []
@@ -289,8 +275,6 @@ class _FakeApp:
     def get_alert_sound_for_skill(self, skill_id):
         return ""
 
-    def get_all_monsters(self):
-        return []
 
 
 def test_loop_is_persistent(app):
@@ -337,7 +321,6 @@ def main():
     test_reset_running_countdown(app)
     test_reset_loop_stops(app)
     test_reset_permanent_idle(app)
-    test_reset_count_up_idle(app)
     test_reset_normal_auto_close(app)
     test_loop_is_persistent(app)
 

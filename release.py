@@ -79,18 +79,6 @@ def check_icon() -> bool:
     return True
 
 
-def check_overlays() -> bool:
-    """overlays/ 需存在，PyInstaller spec 才打包得到（缺就建空的）"""
-    if not os.path.isdir("overlays"):
-        os.makedirs("overlays")
-        print("  ✅ overlays/ 不存在，已建立空目錄")
-        return True
-    count = len([f for f in os.listdir("overlays")
-                 if f.lower().endswith((".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"))])
-    print(f"  ✅ overlays/ 共 {count} 個圖片")
-    return True
-
-
 def check_ps1_bom() -> bool:
     """所有 .ps1 都要帶 UTF-8 BOM
 
@@ -170,7 +158,6 @@ def preflight() -> bool:
     checks = {
         "images/":        check_images(),
         "icon.ico":       check_icon(),
-        "overlays/":      check_overlays(),
         ".ps1 BOM":       check_ps1_bom(),
         "殘留備份":       check_no_stale_backup(),
         "dist/ 使用者資料": check_dist_user_data(),

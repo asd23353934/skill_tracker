@@ -1362,31 +1362,5 @@
     "global_sound": "alert_urgent.wav",
     "global_alert_sound": "alert_urgent.wav",
     "sound_volume": 100
-  },
-  "monsters": [
-    {
-      "id": "fish_house",
-      "name": "魚屋",
-      "icon": "刺鰭魚之屋.png",
-      "respawn_time": 30,
-      "hotkey": "",
-      "alert_before": 10,
-      "alert_sound": "alert_double.wav",
-      "loop": true,
-      "permanent": false,
-      "sound": "alert_double.wav"
-    }
-  ],
-  "overlays": [
-    {
-      "id": "ov_dd5c50d53f39",
-      "name": "Snipaste_2026-03-17_11-09-58",
-      "file": "d08bb4e1.png",
-      "alpha": 0.9,
-      "x": 116,
-      "y": 369,
-      "width": 557,
-      "height": 140
-    }
-  ]
+  }
 }

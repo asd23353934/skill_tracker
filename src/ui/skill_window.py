@@ -82,7 +82,6 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         sound_manager  = None,
         sound_filename = "",
         alert_sound_filename = "",
-        count_up       = False,
         title          = None,
         idle_start     = False,
         enable_end_sound   = None,
@@ -114,9 +113,8 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
             sound_manager:       音效管理器
             sound_filename:      完成音效
             alert_sound_filename: 提示音效
-            count_up:            是否正數模式（怪物）
             title:               標題文字（可選）
-            idle_start:          是否以 idle 狀態啟動（常駐怪物）
+            idle_start:          是否以 idle 狀態啟動（常駐 / 循環技能）
             urgent_color_enabled: 最後階段（剩餘 ≤ 提前提示秒數）倒數文字是否變色
         """
         # 無邊框透明置頂工具視窗。
@@ -146,10 +144,9 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self.is_loop             = is_loop
         self.skill_image         = skill_image      # 保留相容性，Qt 版本不使用
         self._skill_image_path   = skill_image_path
-        self.count_up            = count_up
         self.title               = title
         self.idle_start          = idle_start
-        # 圖片下方要顯示的按鍵（skill / monster dict 內的 hotkey）；空字串不顯示
+        # 圖片下方要顯示的按鍵（skill dict 內的 hotkey）；空字串不顯示
         self._hotkey             = str((skill or {}).get("hotkey") or "").strip()
 
         self.window_alpha        = window_alpha if window_alpha is not None else 0.95
@@ -173,7 +170,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self.on_drag_end         = on_drag_end
 
         self.total     = skill.get("cooldown") or skill.get("respawn_time", 0)
-        self.remaining = 0 if (start_at_zero or count_up) else self.total
+        self.remaining = 0 if start_at_zero else self.total
 
         self.running    = False
         self.start_time = None
@@ -201,7 +198,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self._closed = False
 
         # 當前顯示文字
-        self._current_display_text = "0" if count_up else self._fmt_seconds(self.remaining)
+        self._current_display_text = self._fmt_seconds(self.remaining)
 
         # 計算視窗尺寸
         self._calc_dimensions()
@@ -236,13 +233,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self._flash_timer.timeout.connect(self._flash_tick)
 
         # 啟動邏輯
-        if count_up:
-            if not idle_start:
-                self.start_countdown()
-            else:
-                self._update_overlay(0)
-                self.update()
-        elif not start_at_zero:
+        if not start_at_zero:
             self.start_countdown()
         else:
             self._update_overlay(0)
@@ -286,11 +277,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self._canvas_width = ws + bw * 2
 
         self._text_height = self._text_area_height(ws)
-        if self.count_up:
-            # 怪物正數：不顯示標題
-            self._title_height = 0
-        else:
-            self._title_height = max(18, int(ws * 0.28)) if self.title else 0
+        self._title_height = max(18, int(ws * 0.28)) if self.title else 0
 
         self._img_y0     = self._text_height + self._title_height
         self._img_y1     = self._img_y0 + ws + bw * 2
@@ -420,7 +407,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self._paint_timer_text(painter, cw)
 
         # ===== 標題文字（僅 countdown 模式且有設定 title）=====
-        if self.title and not self.count_up:
+        if self.title:
             self._paint_title_text(painter, cw)
 
         # ===== 技能圖片（含遮罩）=====
@@ -736,9 +723,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         return f"{s}秒"
 
     def _mode_label(self) -> str:
-        """小窗模式標籤：一般 / 常駐 / 循環 / 怪物 / 怪物・循環"""
-        if self.count_up:
-            return "怪物・循環" if self.is_loop else "怪物"
+        """小窗模式標籤：一般 / 常駐 / 循環"""
         if self.is_loop:
             return "循環"
         if self.is_permanent:
@@ -746,9 +731,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         return "一般"
 
     def _time_left(self) -> int:
-        """目前顯示中的剩餘秒數（怪物正數＝距離目標時間）"""
-        if self.count_up:
-            return max(0, int(self.total) - int(self.remaining))
+        """目前顯示中的剩餘秒數"""
         return max(0, int(self.remaining))
 
     def _info_tooltip_text(self) -> str:
@@ -875,7 +858,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self._update_overlay(0)
         self.update()
 
-        if not (self.is_permanent or self.is_loop or self.count_up):
+        if not (self.is_permanent or self.is_loop):
             # 一般技能：與自然結束一致，短暫顯示 0 後收掉小窗
             QTimer.singleShot(2000, self.close)
 
@@ -895,35 +878,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         current_time = time.perf_counter()
         elapsed      = current_time - self.start_time
 
-        if self.count_up:
-            self._tick_count_up(elapsed)
-        else:
-            self._tick_count_down(elapsed)
-
-    def _tick_count_up(self, elapsed: float):
-        """正數模式 tick — 從 0 數到目標時間"""
-        self._refresh_text_color(self.total - elapsed)
-        elapsed_sec = int(elapsed)
-        progress    = min(1.0, elapsed / self.total) if self.total > 0 else 1.0
-        self._update_overlay(progress)
-
-        # 提前提示
-        remaining_to_target = self.total - elapsed_sec
-        if (self.alert_enabled and not self.alert_triggered
-                and self.alert_before_seconds > 0
-                and 0 < remaining_to_target <= self.alert_before_seconds):
-            self._trigger_alert()
-
-        if elapsed >= self.total:
-            self.remaining = self.total
-            self._update_display_text(self._fmt_seconds(self.total))
-            self._update_overlay(1.0)
-            self._on_finish()
-        else:
-            if elapsed_sec != self.remaining:
-                self.remaining = elapsed_sec
-                self._update_display_text(self._fmt_seconds(self.remaining))
-            self._timer.start(100)
+        self._tick_count_down(elapsed)
 
     def _tick_count_down(self, elapsed: float):
         """倒數模式 tick — 從目標時間數到 0"""
@@ -981,18 +936,6 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
             self.running = False
             self._loop_restart()
 
-        elif self.is_permanent and self.count_up:
-            # 常駐怪物：時間到後重置為 idle（等待下次按鍵）
-            self.running  = False
-            self.remaining = 0
-            self._last_overlay_degree = -1
-            self._update_overlay(0)
-            self._update_display_text("0")
-
-        elif self.count_up:
-            # 非常駐怪物：停留畫面（遮罩全滿，不自動關閉）
-            self.running = False
-
         elif not self.is_permanent:
             # 一般技能：2 秒後關閉
             QTimer.singleShot(2000, self.close)
@@ -1015,7 +958,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         if now - self.start_time > self.total:
             self.start_time  = now
         self.end_time        = self.start_time + self.total
-        self.remaining       = 0 if self.count_up else self.total
+        self.remaining       = self.total
         self.alert_triggered = False
         self._last_overlay_degree = -1
 

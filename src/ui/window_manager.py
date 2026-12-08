@@ -256,96 +256,6 @@ class WindowManager:
             except Exception:
                 pass
 
-    def trigger_monster(self, monster_id):
-        """觸發怪物重生計時（正數模式：從 0 數到目標秒數）"""
-        if monster_id in self.active_windows:
-            # 已有視窗：重新開始計時
-            self.active_windows[monster_id].restart_countdown()
-            return
-
-        monster = self.app.get_monster(monster_id)
-        if not monster:
-            return
-
-        is_permanent = monster.get("permanent", False)
-        self._create_monster_window(monster_id, is_permanent=is_permanent)
-
-    def create_permanent_monster_window(self, monster_id):
-        """建立常駐怪物視窗（idle 狀態，等待按鍵觸發計時）"""
-        self._create_monster_window(monster_id, is_permanent=True, idle_start=True)
-
-    def _create_monster_window(self, monster_id, *, is_permanent: bool, idle_start: bool = False):
-        """建立怪物視窗的共用邏輯（供 trigger_monster / create_permanent_monster_window 呼叫）
-
-        Args:
-            monster_id: 怪物 ID
-            is_permanent: 是否常駐（視窗結束後自動重置為 idle）
-            idle_start: 是否以 idle 狀態啟動（常駐視窗啟動時使用）
-        """
-        monster = self.app.get_monster(monster_id)
-        if not monster:
-            return
-
-        if monster_id not in self.window_order:
-            self.window_order.append(monster_id)
-
-        position = self._calculate_position(monster_id)
-        img_path = self._resolve_monster_image_path(monster)
-
-        alert_before = monster.get("alert_before", 10)
-        monster_alert_sound   = monster.get("alert_sound", "")
-        effective_alert_sound = monster_alert_sound or self.app.global_alert_sound
-        monster_end_sound     = monster.get("sound", "")
-        effective_end_sound   = monster_end_sound or self.app.global_sound
-        is_loop = monster.get("loop", True)
-
-        SkillWindow = _get_skill_window_cls()
-        if SkillWindow is None:
-            return
-
-        try:
-            skill_window = SkillWindow(
-                monster, self.app.player_name, position, None,
-                lambda w: self._on_window_close(w, monster_id),
-                self.app.enable_sound, monster_id,
-                enable_end_sound=self.app.enable_end_sound,
-                enable_alert_sound=self.app.enable_alert_sound,
-                is_permanent=is_permanent,
-                is_loop=is_loop,
-                window_alpha=self.app.window_alpha,
-                alert_enabled=(alert_before > 0),
-                alert_before_seconds=alert_before,
-                on_drag_start=self.on_drag_start,
-                on_drag_motion=self.on_drag_motion,
-                on_drag_end=self.on_drag_end,
-                window_size=self.app.window_size,
-                skill_image_path=img_path,
-                sound_manager=self.app.sound_manager,
-                sound_filename=effective_end_sound,
-                alert_sound_filename=effective_alert_sound,
-                count_up=True,
-                idle_start=idle_start,
-                urgent_color_enabled=self._urgent_color_enabled(),
-            )
-            self._register_window(monster_id, skill_window)
-        except Exception:
-            pass
-
-    def _resolve_monster_image_path(self, monster: dict) -> str | None:
-        """解析怪物圖片的完整路徑，若檔案不存在則回傳 None
-
-        Args:
-            monster: 怪物資料字典
-
-        Returns:
-            存在的圖片路徑，或 None
-        """
-        icon_file = monster.get("icon", "")
-        if not icon_file:
-            return None
-        candidate = resource_path(f"images/{icon_file}")
-        return candidate if os.path.exists(candidate) else None
-
     def create_permanent_window(self, skill_id):
         """建立技能待機視窗（常駐 / 循環共用）
 
@@ -408,16 +318,12 @@ class WindowManager:
                 pass
 
     def initialize_persistent_skills(self):
-        """初始化常駐 / 循環技能與常駐怪物（皆以 0 待機顯示，等待按鍵觸發）"""
+        """初始化常駐 / 循環技能（皆以 0 待機顯示，等待按鍵觸發）"""
         persistent_ids = [sid for sid, on in self.app.skill_permanent.items() if on]
         persistent_ids += [sid for sid, on in self.app.skill_loop.items() if on]
         for skill_id in persistent_ids:
             if skill_id not in self.active_windows:
                 self.create_permanent_window(skill_id)
-
-        for monster in self.app.get_all_monsters():
-            if monster.get("permanent", False) and monster["id"] not in self.active_windows:
-                self.create_permanent_monster_window(monster["id"])
 
     def _row_stride(self) -> int:
         """多排排列的行距：小窗實際高度（含倒數文字與按鍵字幕）+ V_GAP
@@ -438,7 +344,7 @@ class WindowManager:
         """
         app = self.app
         ids: list[str] = []
-        # owner 沒有技能／怪物資料時（精簡替身）視為沒有固定位置 → 退回依出現先後排列
+        # owner 沒有技能資料時（精簡替身）視為沒有固定位置 → 退回依出現先後排列
         sm = getattr(app, "skill_manager", None)
         if sm is not None and callable(getattr(sm, "get_categories", None)):
             permanent = getattr(app, "skill_permanent", {}) or {}
@@ -457,11 +363,6 @@ class WindowManager:
                                 or permanent.get(sid, False)
                                 or loop.get(sid, False)):
                             ids.append(sid)
-        get_monsters = getattr(app, "get_all_monsters", None)
-        if callable(get_monsters):
-            for monster in get_monsters() or []:
-                if monster.get("hotkey") or monster.get("permanent", False):
-                    ids.append(monster["id"])
         return ids
 
     def _layout_indices(self, pending: str | None = None) -> dict[str, int]:

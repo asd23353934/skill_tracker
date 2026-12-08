@@ -31,7 +31,6 @@ images/mapleworld
 # User data (不應提交到版本控制)
 profiles/
 sounds/
-overlays/
 potion_autosave.json
 potion_saves/
 config_user.json

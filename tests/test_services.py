@@ -1,4 +1,4 @@
-"""domain.services 測試 — SkillService / MonsterService 業務邏輯
+"""domain.services 測試 — SkillService 業務邏輯
 
 不依賴真實 ConfigManager / SkillLoader，用極簡 fake。
 """
@@ -6,7 +6,7 @@
 import pytest
 
 from src.domain.models import SkillMetadata
-from src.domain.services import SkillService, MonsterService
+from src.domain.services import SkillService
 
 
 # ── Fake 依賴 ───────────────────────────────────────────────
@@ -333,108 +333,6 @@ def test_reset_all_to_defaults():
     assert svc.get_hotkey("a") == ""
     assert svc.get_effective_cooldown("a") == 30  # 回到原值
     assert svc._cooldown_overrides == {}
-
-
-# ── MonsterService ──────────────────────────────────────────
-
-class _FakeCM:
-    def __init__(self, monsters, originals):
-        self.config = {"monsters": monsters}
-        self._originals = originals
-        self.saved = False
-
-    def get_original_respawn_time(self, mid):
-        return self._originals.get(mid)
-
-    def save(self):
-        self.saved = True
-        return True
-
-
-def _make_monster_service():
-    monsters = [
-        {"id": "m1", "name": "M1", "respawn_time": 120, "hotkey": ""},
-        {"id": "m2", "name": "M2", "respawn_time": 60, "hotkey": ""},
-    ]
-    originals = {"m1": 120, "m2": 60}
-    cm = _FakeCM(monsters, originals)
-    return MonsterService(cm), cm
-
-
-def test_monster_get_and_get_all():
-    svc, _ = _make_monster_service()
-    assert svc.get("m1")["name"] == "M1"
-    assert svc.get("missing") is None
-    assert len(svc.get_all()) == 2
-
-
-def test_monster_set_respawn_changed_flag():
-    svc, _ = _make_monster_service()
-    # 設成跟原本相同 → False
-    assert svc.set_respawn_time("m1", 120) is False
-    assert svc.set_respawn_time("m1", 90) is True
-    assert svc.get("m1")["respawn_time"] == 90
-
-
-def test_monster_set_respawn_missing_id_returns_false():
-    svc, _ = _make_monster_service()
-    assert svc.set_respawn_time("ghost", 100) is False
-
-
-def test_monster_reset_respawn_restores_original():
-    svc, _ = _make_monster_service()
-    svc.set_respawn_time("m1", 30)
-    original = svc.reset_respawn_time("m1")
-    assert original == 120
-    assert svc.get("m1")["respawn_time"] == 120
-
-
-def test_monster_reset_respawn_noop_when_already_original():
-    svc, _ = _make_monster_service()
-    assert svc.reset_respawn_time("m1") is None
-
-
-def test_monster_hotkey_conflict_displaces():
-    svc, _ = _make_monster_service()
-    svc.set_hotkey("m1", "F5")
-    displaced = svc.set_hotkey("m2", "F5")
-    assert displaced == "m1"
-    assert svc.get("m1")["hotkey"] == ""
-    assert svc.get("m2")["hotkey"] == "F5"
-
-
-def test_monster_get_by_hotkey_case_insensitive():
-    svc, _ = _make_monster_service()
-    svc.set_hotkey("m1", "f9")
-    assert svc.get_by_hotkey("F9")["id"] == "m1"
-    assert svc.get_by_hotkey("") is None
-
-
-def test_monster_state_setters():
-    svc, _ = _make_monster_service()
-    svc.set_loop("m1", True)
-    svc.set_permanent("m1", True)
-    svc.set_alert_before("m1", 15)
-    svc.set_sound("m1", "a.wav")
-    svc.set_alert_sound("m1", "b.wav")
-    m = svc.get("m1")
-    assert m["loop"] is True and m["permanent"] is True
-    assert m["alert_before"] == 15
-    assert m["sound"] == "a.wav" and m["alert_sound"] == "b.wav"
-
-
-def test_monster_state_setters_ignore_missing():
-    svc, _ = _make_monster_service()
-    # 不應 raise
-    svc.set_loop("ghost", True)
-    svc.set_permanent("ghost", True)
-    svc.set_alert_before("ghost", 5)
-
-
-def test_monster_save_delegates_to_cm():
-    svc, cm = _make_monster_service()
-    assert svc.save() is True
-    assert cm.saved is True
 
 
 # ── is_alert_enabled fallback：item 類預設 True、其他預設 False ────────────

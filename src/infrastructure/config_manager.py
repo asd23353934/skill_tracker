@@ -118,18 +118,12 @@ class ConfigManager:
         self._migrate_legacy_user_dir(os.path.dirname(config_path))
 
         self.config = self._load_config()
-        # 載入 user 可變區（settings / monsters / overlays），覆蓋 in-memory config
+        # 載入 user 可變區（settings），覆蓋 in-memory config
         self._load_or_migrate_user_config()
 
         # 分離出 skills 和 items（只讀，不會被保存）
         self.initial_skills = self.config.get('skills', [])
         self.initial_items = self.config.get('items', [])
-
-        # 記錄怪物原始重生時間（供重置用）
-        self.initial_monsters = {
-            m["id"]: m.get("respawn_time", 0)
-            for m in self.config.get("monsters", [])
-        }
 
         self.profiles_dir = self._user_path('profiles')
         self._ensure_profiles_dir()
@@ -181,15 +175,17 @@ class ConfigManager:
             raise
 
     def _load_or_migrate_user_config(self):
-        """user 可變區（settings / monsters / overlays）分檔載入。
+        """user 可變區（settings）分檔載入。
 
         三種情境：
-        1. config_user.json 已存在 → 讀入後覆蓋 self.config 對應欄位
+        1. config_user.json 已存在 → 讀入後覆蓋 self.config['settings']
         2. config_user.json 不存在 + config.json 已被 strip（含 _user_data_stripped）
            → 建空白 user 檔（settings 用 DEFAULT_USER_SETTINGS）
         3. config_user.json 不存在 + config.json 仍含 user data（migration from
-           pre-split 版本） → 從現有 self.config 抽出 settings/monsters/overlays
-           寫成 user 檔
+           pre-split 版本） → 從現有 self.config 抽出 settings 寫成 user 檔
+
+        舊版的 monsters / overlays 欄位（怪物重生 / 浮動圖片，功能已移除）
+        讀到就忽略，不再寫回 user 檔。
         """
         if os.path.exists(self.user_config_path):
             try:
@@ -197,8 +193,6 @@ class ConfigManager:
                     user = json.load(f)
                 if isinstance(user.get('settings'), dict):
                     self.config['settings'] = user['settings']
-                if isinstance(user.get('monsters'), list):
-                    self.config['monsters'] = user['monsters']
                 if isinstance(user.get('overlays'), list):
                     self.config['overlays'] = user['overlays']
                 return
@@ -208,21 +202,16 @@ class ConfigManager:
 
         # 第一次跑：判斷 config.json 來源
         if self.config.get('_user_data_stripped') is True:
-            # fresh install：settings 的個人欄位不可信，改用 default；
-            # 但 monsters / overlays 是 ship 預設內容（boss 列表 / 預設浮動圖），
-            # 直接沿用 config.json 內的值作為新 user 檔初值
+            # fresh install：settings 的個人欄位不可信，改用 default
             self.config['settings'] = dict(self.DEFAULT_USER_SETTINGS)
-            # monsters / overlays 維持 config.json 帶進來的內容
-        # else: pre-split 版本升上來，self.config 內 settings/monsters/overlays
+        # else: pre-split 版本升上來，self.config 內的 settings
         # 即為 user data，直接持有；接著寫成 user 檔保留下來
         self._write_user_config()
 
     def _write_user_config(self):
-        """把 self.config 的 settings/monsters/overlays 寫成 config_user.json。"""
+        """把 self.config 的 settings 寫成 config_user.json。"""
         user = {
             'settings': self.config.get('settings', {}),
-            'monsters': self.config.get('monsters', []),
-            'overlays': self.config.get('overlays', []),
         }
         try:
             atomic_write_json(self.user_config_path, user)
@@ -240,10 +229,6 @@ class ConfigManager:
         """儲存設定（只寫 config_user.json；config.json 保持磁碟原樣）"""
         return self._write_user_config()
     
-    def get_original_respawn_time(self, monster_id):
-        """取得怪物原始重生時間"""
-        return self.initial_monsters.get(monster_id)
-
     def get(self, key, default=None):
         """獲取配置值"""
         return self.config.get(key, default)

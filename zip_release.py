@@ -84,19 +84,6 @@ def zip_release() -> int:
         print("   請先執行: pyinstaller skill_tracker.spec")
         return 1
 
-    # ── overlays：複製到 exe 同層（使用者資料，不放 _internal/）──
-    src_overlays = "overlays"
-    dest_overlays = os.path.join(src_dir, "overlays")
-    if os.path.isdir(src_overlays):
-        if os.path.exists(dest_overlays):
-            shutil.rmtree(dest_overlays)
-        shutil.copytree(src_overlays, dest_overlays)
-        overlay_count = sum(len(f) for _, _, f in os.walk(src_overlays))
-        print(f"  🖼️  已複製 overlays/ → {dest_overlays}（{overlay_count} 個檔案）")
-    else:
-        os.makedirs(dest_overlays, exist_ok=True)
-        print(f"  🖼️  overlays/ 不存在，已在 dist 建立空目錄")
-
     # ── sounds：複製或生成到 exe 同層（使用者資料，不放 _internal/）──
     src_sounds = "sounds"
     dest_sounds = os.path.join(src_dir, "sounds")

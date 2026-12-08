@@ -21,7 +21,7 @@ python bump_version.py
 
 | 步驟 | 內容 |
 |------|------|
-| 1. 前置檢查 | images/ 有圖示、icon.ico 存在、overlays/ 存在、**所有 .ps1 帶 UTF-8 BOM**、沒有殘留的 `config.json.dev_backup`、列出 dist/ 內待排除的使用者資料 |
+| 1. 前置檢查 | images/ 有圖示、icon.ico 存在、**所有 .ps1 帶 UTF-8 BOM**、沒有殘留的 `config.json.dev_backup`、列出 dist/ 內待排除的使用者資料 |
 | 2. strip | `config.json` 的 user 可變區重設為出廠預設並加上 `_user_data_stripped` 標記 |
 | 3. build | `pyinstaller skill_tracker.spec` |
 | 4. restore | 還原 `config.json` —— 放在 `finally`，**build 失敗也一定會還原** |

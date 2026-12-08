@@ -36,7 +36,7 @@ def _make_cm(tmp_path, *, recent=None, command_names=None):
         settings["command_recent_names"] = recent
     if command_names is not None:
         settings["command_names"] = command_names
-    data = {"skills": [], "items": [], "settings": settings, "monsters": [], "overlays": []}
+    data = {"skills": [], "items": [], "settings": settings}
     path = tmp_path / "config.json"
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     return _cm(str(path))

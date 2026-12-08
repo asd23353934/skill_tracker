@@ -45,13 +45,11 @@ def _read(path: str) -> dict:
 
 
 def _stripped_config():
-    """模擬 release ZIP 內 config.json（monsters / overlays 是 ship 預設內容）"""
+    """模擬 release ZIP 內 config.json（user 可變區已被 strip）"""
     return {
         "skills":   [{"id": "s1", "name": "技能 A"}],
         "items":    [],
         "settings": {"sound_volume": 100, "player_name": "玩家1"},
-        "monsters": [{"id": "ship_boss", "name": "魚屋"}],
-        "overlays": [{"id": "ship_ov", "file": "default.png"}],
         "_user_data_stripped": True,
     }
 
@@ -62,8 +60,6 @@ def _pre_split_config():
         "skills":   [{"id": "s1", "name": "技能 A"}],
         "items":    [],
         "settings": {"sound_volume": 50, "player_name": "Alice"},
-        "monsters": [{"id": "m1", "name": "魚屋"}],
-        "overlays": [{"id": "ov1", "file": "x.png"}],
     }
 
 
@@ -84,8 +80,8 @@ def test_fresh_install_creates_user_file():
         user = _read(user_path)
         check("settings is default sound_volume",
               user["settings"].get("sound_volume"), 100)
-        check("ship monsters preserved", len(user["monsters"]), 1)
-        check("ship overlays preserved", len(user["overlays"]), 1)
+        check("legacy monsters not written back", "monsters" in user, False)
+        check("legacy overlays not written back", "overlays" in user, False)
 
 
 def test_migration_from_pre_split():
@@ -102,8 +98,7 @@ def test_migration_from_pre_split():
         check("migrated sound_volume", user["settings"].get("sound_volume"), 50)
         check("migrated player_name",
               user["settings"].get("player_name"), "Alice")
-        check("migrated monsters preserved", len(user["monsters"]), 1)
-        check("migrated overlays preserved", len(user["overlays"]), 1)
+        check("legacy keys dropped on migrate", "monsters" in user, False)
 
 
 def test_existing_user_file_wins():
@@ -114,8 +109,6 @@ def test_existing_user_file_wins():
         _write(cfg_path, _stripped_config())  # config has sound_volume=100
         _write(user_path, {
             "settings": {"sound_volume": 50},
-            "monsters": [],
-            "overlays": [],
         })
 
         cm = _cm(cfg_path)
@@ -160,6 +153,7 @@ def test_static_zone_refreshed_from_bundled():
         _write(cfg_path, new_cfg)
 
         # 同時 user 檔已有自訂值
+        # 舊版 user 檔仍帶已移除功能的欄位（怪物重生 / 浮動圖片）
         _write(user_path, {
             "settings": {"sound_volume": 30},
             "monsters": [{"id": "boss"}],
@@ -171,7 +165,9 @@ def test_static_zone_refreshed_from_bundled():
         check("bundled new skill picked up", "s2" in skills_ids, True)
         check("user sound_volume preserved",
               cm.get_settings("sound_volume"), 30)
-        check("user monsters preserved", len(cm.config["monsters"]), 1)
+        check("legacy monsters ignored", "monsters" in cm.config, False)
+        cm.save()
+        check("legacy keys gone after save", "monsters" in _read(user_path), False)
 
 
 # ════════════════════════════════════════════════════════════

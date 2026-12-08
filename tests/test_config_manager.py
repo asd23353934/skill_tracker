@@ -20,20 +20,16 @@ def _cm(config_path):
 
 # ── fixtures ───────────────────────────────────────────────
 
-def _write_config(tmp_path, stripped=False, settings=None, monsters=None, overlays=None):
+def _write_config(tmp_path, stripped=False, settings=None):
     """寫一份 config.json 到 tmp_path，回傳其絕對路徑"""
     data = {
         "skills":  [{"id": "s1", "name": "S", "icon": "s.png", "cooldown": 30, "category": "player"}],
         "items":   [],
         "settings": settings if settings is not None else {"current_profile": "預設配置"},
-        "monsters": monsters if monsters is not None else [{"id": "m1", "respawn_time": 60, "name": "M", "icon": "i"}],
-        "overlays": overlays if overlays is not None else [],
     }
     if stripped:
         data["_user_data_stripped"] = True
         data["settings"] = {}
-        data["monsters"] = []
-        data["overlays"] = []
     path = tmp_path / "config.json"
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     return str(path)
@@ -102,8 +98,6 @@ def test_stripped_config_uses_default_settings(tmp_path):
     cfg = _write_config(tmp_path, stripped=True)
     cm = _cm(cfg)
     assert cm.config["settings"]["player_name"] == "玩家1"
-    # monsters 允許跟著 ship default（空 list）
-    assert cm.config["monsters"] == []
 
 
 def test_fresh_install_countdown_window_defaults(tmp_path):
@@ -168,12 +162,9 @@ def test_existing_user_config_overrides_inmemory(tmp_path):
     # 先建一個 user 檔，跟 config.json 不同內容
     (tmp_path / "config_user.json").write_text(json.dumps({
         "settings": {"player_name": "custom"},
-        "monsters": [{"id": "m2", "respawn_time": 99, "name": "M2", "icon": "i2"}],
-        "overlays": [],
     }, ensure_ascii=False), encoding="utf-8")
     cm = _cm(cfg)
     assert cm.config["settings"]["player_name"] == "custom"
-    assert cm.config["monsters"][0]["id"] == "m2"
 
 
 def test_save_only_writes_user_config(tmp_path):
@@ -194,18 +185,12 @@ def test_save_only_writes_user_config(tmp_path):
     assert user["settings"]["player_name"] == "changed"
 
 
-# ── initial_skills / initial_items / initial_monsters ────
+# ── initial_skills / initial_items ────
 
 def test_initial_snapshots_available(cm):
     assert len(cm.initial_skills) == 1
     assert cm.initial_skills[0]["id"] == "s1"
     assert cm.initial_items == []
-    assert cm.initial_monsters == {"m1": 60}
-
-
-def test_get_original_respawn_time(cm):
-    assert cm.get_original_respawn_time("m1") == 60
-    assert cm.get_original_respawn_time("missing") is None
 
 
 # ── profile CRUD ──────────────────────────────────────────
@@ -436,7 +421,6 @@ def test_legacy_user_data_migrated_from_bundle_dir(tmp_path):
     cfg = _write_config(bundle, stripped=True)
     (bundle / "config_user.json").write_text(json.dumps({
         "settings": {"player_name": "老玩家", "window_size": 128},
-        "monsters": [], "overlays": [],
     }, ensure_ascii=False), encoding="utf-8")
     (bundle / "profiles").mkdir()
     (bundle / "profiles" / "我的配置.json").write_text(
@@ -459,12 +443,10 @@ def test_migration_never_overwrites_existing_user_dir_data(tmp_path):
     # 使用者本機（exe 同層）已有自訂設定
     (user / "config_user.json").write_text(json.dumps({
         "settings": {"player_name": "我的名字", "window_size": 128},
-        "monsters": [], "overlays": [],
     }, ensure_ascii=False), encoding="utf-8")
     # _internal/ 內是更新解壓帶進來的全預設值
     (bundle / "config_user.json").write_text(json.dumps({
         "settings": {"player_name": "玩家1", "window_size": 96},
-        "monsters": [], "overlays": [],
     }, ensure_ascii=False), encoding="utf-8")
 
     cm = ConfigManager(cfg, user_dir=str(user))

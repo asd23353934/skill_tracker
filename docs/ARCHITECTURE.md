@@ -3,7 +3,7 @@
 ## 職責分離
 
 - **V2AppContext (main_v2.py)**: 只做協調，初始化各 Manager、Dispatcher；透過 `AppCoreMixin` 取得 domain backing
-- **Manager 類別**: 各自負責單一領域 (config / skill / hotkey / window / overlay / sound)
+- **Manager 類別**: 各自負責單一領域 (config / skill / hotkey / window / sound)
 - **UI 元件**: 接收 callback，不直接操作其他元件的狀態
 - **Pages**: 繼承 QWidget，透過 `self.app` 存取應用狀態，放在 `src/ui_v2/pages/`
 - **Dialog**: 所有對話框繼承 `BaseDialogV2`

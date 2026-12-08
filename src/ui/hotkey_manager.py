@@ -113,14 +113,14 @@ class HotkeyManager:
     def _on_key_press(self, key):
         """按鍵處理（pynput daemon thread 回呼）
 
-        觸發邏輯（技能／怪物／指令三個命名空間不互斥，同一按鍵命中多個
-        命名空間時全部一起觸發）：
+        觸發邏輯（技能／指令兩個命名空間不互斥，同一按鍵命中兩者
+        時會一起觸發）：
           1. 捕捉模式：waiting_for 非 None 時路由到 _capture_hotkey
-          2. 分別查出三個命名空間是否命中這次按鍵：
-             skill_manager.get_skill_by_hotkey() / app.get_monster_by_hotkey() /
+          2. 分別查出兩個命名空間是否命中這次按鍵：
+             skill_manager.get_skill_by_hotkey() /
              config_manager.get_command_hotkey_target()（僅在有 command_page
              且指令頁「啟用快捷鍵觸發」總開關開啟時才查詢）
-          3. 三者皆未命中則直接返回，平常按鍵不付出查前景的成本
+          3. 兩者皆未命中則直接返回，平常按鍵不付出查前景的成本
           4. 只要至少一個命中，才呼叫一次 _app_filter_blocks()；若被攔截，
              只提示一次（_notify_app_filter_blocked）後返回，不會對每個
              命中的命名空間各自重複檢查、各自跳一次 toast
@@ -138,14 +138,13 @@ class HotkeyManager:
             key_name = _key_to_name(key)
 
             skill_id = self.app.skill_manager.get_skill_by_hotkey(key_name)
-            monster_id = self.app.get_monster_by_hotkey(key_name)
 
             cmd_page = getattr(self.app, "command_page", None)
             cmd_target = None
             if cmd_page is not None and self.app.config_manager.get_command_hotkeys_enabled():
                 cmd_target = self.app.config_manager.get_command_hotkey_target(key_name)
 
-            if not (skill_id or monster_id or cmd_target):
+            if not (skill_id or cmd_target):
                 return
 
             if self._app_filter_blocks():
@@ -155,10 +154,6 @@ class HotkeyManager:
             if skill_id:
                 self.app.after(
                     0, lambda sid=skill_id: self.app.window_manager.trigger_skill(sid)
-                )
-            if monster_id:
-                self.app.after(
-                    0, lambda mid=monster_id: self.app.window_manager.trigger_monster(mid)
                 )
             if cmd_target:
                 cmd_key, name = cmd_target
@@ -170,7 +165,7 @@ class HotkeyManager:
             print(f"[HotkeyManager] _on_hotkey error: {e}", file=sys.stderr)
 
     def _capture_hotkey(self, key):
-        """捕捉按鍵並設定（支援技能／怪物／指令）"""
+        """捕捉按鍵並設定（支援技能／指令）"""
         if self.waiting_for is None:
             return
 
@@ -181,20 +176,19 @@ class HotkeyManager:
             waiting_id = self.waiting_for
             waiting_name = self.waiting_name
 
-            # 判斷是技能／怪物／指令（指令為獨立命名空間，僅在非技能非怪物時才判定）
+            # 判斷是技能／指令（指令為獨立命名空間，僅在非技能時才判定）
             # 指令的 waiting_id 由 CommandPageV2.parse_hotkey_target 解析：
             # 純 cmd_key → 指令層級（MRU 觸發）；"cmd_key::name" → 該指令下特定名稱專屬
-            is_monster = self.app.get_monster(waiting_id) is not None
             is_skill = self.app.skill_manager.get_skill(waiting_id) is not None
             cmd_page = getattr(self.app, "command_page", None)
             command_target = (
                 cmd_page.parse_hotkey_target(waiting_id)
-                if (not is_monster and not is_skill and cmd_page is not None)
+                if (not is_skill and cmd_page is not None)
                 else None
             )
             is_command = command_target is not None
 
-            # 清除相同快捷鍵（技能與怪物互相獨立，不互相衝突）
+            # 清除相同快捷鍵（技能與指令互相獨立，不互相衝突）
             if is_skill:
                 # 僅清除其他技能的重複快捷鍵
                 for sid, skill in self.app.skill_manager.get_all_skills().items():
@@ -203,36 +197,8 @@ class HotkeyManager:
                         self.app.after(
                             0, lambda s=sid: self.app.update_hotkey_display(s, "", False)
                         )
-            elif is_monster:
-                # 僅清除其他怪物的重複快捷鍵
-                for monster in self.app.get_all_monsters():
-                    if monster.get("hotkey", "").upper() == key_str and monster["id"] != waiting_id:
-                        monster["hotkey"] = ""
-                        # 更新怪物卡牌顯示
-                        if hasattr(self.app, "monster_page"):
-                            card = self.app.monster_page.cards.get(monster["id"])
-                            if card:
-                                updater = getattr(card, "set_hotkey_text", None) or card.update_hotkey_display
-                                self.app.after(
-                                    0, lambda u=updater: u("", False)
-                                )
 
-            if is_monster:
-                # 設定怪物快捷鍵
-                monster = self.app.get_monster(waiting_id)
-                monster["hotkey"] = key_str
-                self.app.save_monsters()
-
-                # 更新怪物卡牌 UI（V1 / V2 卡片各自實作 set_hotkey_text 或 update_hotkey_display）
-                monster_card = getattr(self, "_monster_card", None)
-                if monster_card:
-                    updater = getattr(monster_card, "set_hotkey_text", None) or monster_card.update_hotkey_display
-                    self.app.after(
-                        0, lambda u=updater, ks=key_str: u(ks, True)
-                    )
-                    self._monster_card = None
-
-            elif is_skill:
+            if is_skill:
                 # 設定技能快捷鍵
                 skill = self.app.skill_manager.get_skill(waiting_id)
                 skill["hotkey"] = key_str
@@ -279,4 +245,3 @@ class HotkeyManager:
             self.waiting_for = None
             self.waiting_name = None
             self.enabled = True
-            self._monster_card = None

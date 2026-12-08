@@ -64,36 +64,6 @@ class Profile:
 
 
 @dataclass
-class MonsterData:
-    """怪物重生資料，對應 config.json monsters 區"""
-
-    id: str
-    name: str
-    icon: str
-    respawn_time: int
-    hotkey: str = ""
-    alert_before: int = 0
-    loop: bool = False
-    permanent: bool = False
-    sound: str = ""
-    alert_sound: str = ""
-
-
-@dataclass
-class OverlayData:
-    """浮動圖片資料，對應 config.json overlays 區"""
-
-    id: str
-    name: str
-    file: str
-    alpha: float = 1.0
-    x: int = 0
-    y: int = 0
-    width: int = 0
-    height: int = 0
-
-
-@dataclass
 class GlobalSettings:
     """跨配置全域設定，對應 config.json settings 區"""
 

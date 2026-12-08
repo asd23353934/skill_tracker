@@ -40,17 +40,9 @@ class _FakeApp:
         self.skill_manager = _FakeSkillManager(self.skills)
         self.skill_permanent = {"maple": True}
         self.skill_loop = {"elixir": True}
-        self.monsters = [
-            {"id": "m_hot", "hotkey": "F9", "permanent": False},
-            {"id": "m_none", "hotkey": "", "permanent": False},
-            {"id": "m_perm", "hotkey": "", "permanent": True},
-        ]
         self.skill_start_x = 1000
         self.skill_start_y = 800
         self.window_size = 50
-
-    def get_all_monsters(self):
-        return self.monsters
 
 
 class _FakeWindow:
@@ -80,8 +72,8 @@ def _pos(wm, wid):
 
 
 def test_slot_order_follows_skill_page(wm):
-    """技能頁順序（共通 → 主教 → 箭神 → BOSS → 道具）→ 怪物；沒設定的不佔位置"""
-    assert wm._slot_ids() == ["maple", "bless", "arrow", "elixir", "m_hot", "m_perm"]
+    """技能頁順序：共通 → 主教 → 箭神 → BOSS → 道具；沒設定的不佔位置"""
+    assert wm._slot_ids() == ["maple", "bless", "arrow", "elixir"]
 
 
 def test_order_does_not_depend_on_trigger_order(wm):

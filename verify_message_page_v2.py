@@ -57,8 +57,7 @@ class _StubApp:
 def _make_page(tmp_dir: str) -> tuple[MessagePageV2, _StubApp]:
     path = os.path.join(tmp_dir, "config.json")
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({"skills": [], "items": [], "settings": {},
-                   "monsters": [], "overlays": []}, f, ensure_ascii=False)
+        json.dump({"skills": [], "items": [], "settings": {}}, f, ensure_ascii=False)
     app = _StubApp(ConfigManager(path, user_dir=tmp_dir))
     return MessagePageV2(None, app), app
 

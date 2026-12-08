@@ -34,10 +34,10 @@ class V2AppContext(AppCoreMixin):
 
     繼承 AppCoreMixin 後即可呼叫所有 V1/V2 共用方法（edit_cooldown / toggle_all
     / show_skill_detail / …），並擁有 SkillManager / HotkeyManager /
-    WindowManager / SoundManager / OverlayManager 等 backing。
+    WindowManager / SoundManager 等 backing。
 
     額外提供：
-        toast (NoopToast) / after / overlay_page slot
+        toast (NoopToast) / after
     """
 
     def __init__(self):
@@ -47,13 +47,10 @@ class V2AppContext(AppCoreMixin):
         # config.json 走 resource_path（打包後在 _internal/，唯讀靜態區）；
         # user 可變區由 ConfigManager 預設放 exe 同層 —— _internal/ 每次更新會被 ZIP 整包覆蓋
         self._init_domain_backing(ConfigManager(resource_path("config.json")))
-        self.overlay_page = None
         # toast 在此暫設 console bridge；PreviewWindow.__init__ 末段會替換為 ToastManagerV2
         self.toast = _ConsoleToastBridge()
         # HotkeyManager 捕捉快捷鍵時的提示：置頂浮動小窗（見 hotkey_hint_v2）
         self.header = HotkeyHintV2()
-        # V1 UI 元件 stub —— WindowManager 會呼叫
-        self.monster_page = _NoopMonsterPage()
         # 啟動 hotkey + 還原常駐視窗，行為與 V1 等價
         self.hotkey_manager.start()
         self.window_manager.initialize_persistent_skills()
@@ -69,11 +66,6 @@ class _ConsoleToastBridge:
     """V2AppContext 建構期間的暫時 toast 槽；PreviewWindow 建好即替換為 ToastManagerV2。"""
     def show(self, msg, kind="info"):
         print(f"[toast/{kind}] {msg}")
-
-
-class _NoopMonsterPage:
-    """V1 MonsterPage stub — V2 monster page 接線後可移除。"""
-    cards: dict = {}
 
 
 # 跨 launcher（ps1 / bat）的 marker 契約 — 一旦修改需要同步更新

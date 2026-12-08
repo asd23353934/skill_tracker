@@ -1,6 +1,6 @@
 """
-Release-time strip：把 config.json 內 user 可變區（settings / monsters / overlays）
-重設成乾淨預設值，並加上 _user_data_stripped 標記；保留 skills / items 不動。
+Release-time strip：把 config.json 內 user 可變區（settings）重設成乾淨預設值，
+並加上 _user_data_stripped 標記；保留 skills / items 不動。
 
 用法：
     python scripts/strip_config_for_release.py            # strip + 備份
@@ -55,14 +55,13 @@ def strip():
     os.replace(CONFIG, BACKUP)
     print(f"已備份 {CONFIG} → {BACKUP}")
 
-    # 寫 stripped 版本：只清個人 settings；monsters / overlays 視為「ship 預設內容」保留
-    # （boss 列表 / 預設浮動圖示是要給使用者用的、不是個人狀態）
+    # 寫 stripped 版本：只清個人 settings
     cfg["settings"] = dict(DEFAULT_SETTINGS)
     cfg["_user_data_stripped"] = True
 
     with open(CONFIG, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
-    print(f"已寫入 stripped {CONFIG}（settings 重設；monsters / overlays 保留作為 ship 內容）")
+    print(f"已寫入 stripped {CONFIG}（settings 重設）")
     return 0
 
 

@@ -1,7 +1,7 @@
 """
 Dispatcher — 跨執行緒安全的回呼排程器
 
-V1 App 與 V2AppContext 共用：HotkeyManager / OverlayManager 從 pynput
+HotkeyManager 等從 pynput
 daemon thread 呼叫 `app.after(ms, fn)`，由本類別將 callable 排回 Qt
 主執行緒執行。
 """

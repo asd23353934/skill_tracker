@@ -2,7 +2,7 @@
 
 from src.domain.models import (
     SkillMetadata, SkillState, Profile,
-    MonsterData, OverlayData, GlobalSettings,
+    GlobalSettings,
 )
 
 
@@ -68,21 +68,6 @@ def test_skill_metadata_is_frozen():
 
 
 # ── 其他 dataclass default 值 ──────────────────────────────
-
-def test_monster_data_defaults():
-    m = MonsterData(id="1", name="n", icon="i", respawn_time=10)
-    assert m.hotkey == ""
-    assert m.alert_before == 0
-    assert m.loop is False
-    assert m.permanent is False
-
-
-def test_overlay_data_defaults():
-    o = OverlayData(id="1", name="n", file="f.png")
-    assert o.alpha == 1.0
-    assert o.x == 0 and o.y == 0
-    assert o.width == 0 and o.height == 0
-
 
 def test_global_settings_defaults():
     g = GlobalSettings()

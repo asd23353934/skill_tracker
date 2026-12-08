@@ -1,7 +1,7 @@
 """ui.window_geometry — clamp_pos 純邏輯測試（B3）+ DpiSizeGuardMixin 尺寸自癒
 
 clamp_pos 不依賴 QApplication，只用 QRect 純資料類別，可直接 unit-test。
-DpiSizeGuardMixin 是 SkillWindow / OverlayWindow 共用的自癒行為，需要 QWidget，
+DpiSizeGuardMixin 是 SkillWindow 的自癒行為，需要 QWidget，
 以最小 harness 直接測 mixin 本身（兩種小窗各自的測試檔只驗自己的接線）。
 """
 

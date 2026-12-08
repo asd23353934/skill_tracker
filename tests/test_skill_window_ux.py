@@ -95,18 +95,6 @@ def test_urgent_color_ignores_alert_enabled(win):
     assert win._text_color_for(5.0) == YELLOW
 
 
-def test_count_up_monster_uses_time_to_target(qapp):
-    """怪物正數 total=60、門檻 10、已過 52 秒 → 距離目標 8 秒 → 黃"""
-    w = _make(qapp, skill={"name": "怪", "respawn_time": 60}, count_up=True,
-              idle_start=True, start_at_zero=False)
-    try:
-        w.running = True
-        w._tick_count_up(52.0)
-        assert w._timer_text_color == YELLOW
-    finally:
-        w.close()
-
-
 def test_count_down_tick_updates_color(win):
     win.start_countdown()
     win._tick_count_down(55.5)       # 剩 4.5 秒
@@ -176,8 +164,6 @@ def test_info_tooltip_loop_skill(qapp):
     ({}, "一般"),
     ({"is_permanent": True}, "常駐"),
     ({"is_loop": True}, "循環"),
-    ({"count_up": True, "idle_start": True}, "怪物"),
-    ({"count_up": True, "idle_start": True, "is_loop": True}, "怪物・循環"),
 ])
 def test_mode_label(qapp, kwargs, label):
     w = _make(qapp, **kwargs)
@@ -188,8 +174,8 @@ def test_mode_label(qapp, kwargs, label):
 
 
 def test_info_tooltip_escapes_name(qapp):
-    w = _make(qapp, skill={"name": "<b>王</b>", "respawn_time": 60},
-              count_up=True, idle_start=True)
+    w = _make(qapp, skill={"name": "<b>王</b>", "cooldown": 60},
+              idle_start=True, start_at_zero=True)
     try:
         first = w._info_tooltip_text().split("<br>")[0]
         assert first == "&lt;b&gt;王&lt;/b&gt;"

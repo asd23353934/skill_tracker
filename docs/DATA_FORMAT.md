@@ -5,7 +5,7 @@
 | 分區 | 位置 | 性質 | 說明 |
 |------|------|------|------|
 | 靜態區 | `config.json` → `skills` / `items` | **唯讀** | 技能/道具元資料，隨版本更新覆蓋 |
-| 全域可變區 | `config_user.json` → `settings` / `monsters` / `overlays` | 可變 | 跨配置共用，gitignored 不入 ZIP |
+| 全域可變區 | `config_user.json` → `settings` | 可變 | 跨配置共用，gitignored 不入 ZIP |
 | 配置可變區 | `profiles/{name}.json` | 可變 | 每個配置獨立的使用者狀態，gitignored |
 
 ### 靜態區允許的欄位（skills / items）
@@ -63,13 +63,7 @@ collapsed_groups, group_order, skill_order
   "items": [
     { "id": "", "name": "", "icon": "", "cooldown": 0, "category": "item", "subcategory": "" }
   ],
-  "settings": { "player_name": "", "skill_start_x": 0, "skill_start_y": 0, "current_profile": "" },
-  "monsters": [
-    { "id": "", "name": "", "icon": "", "respawn_time": 0, "hotkey": "", "alert_before": 0, "loop": false, "permanent": false }
-  ],
-  "overlays": [
-    { "id": "", "name": "", "file": "", "alpha": 1.0, "x": 0, "y": 0, "width": 0, "height": 0 }
-  ]
+  "settings": { "player_name": "", "skill_start_x": 0, "skill_start_y": 0, "current_profile": "" }
 }
 ```
 
@@ -79,25 +73,25 @@ collapsed_groups, group_order, skill_order
   - 升級相容（per-key fallback）：舊版單一共用清單 `command_recent_names` 仍可讀 — **未曾寫入過的指令 key**（不在 `command_names` map 中）以其作為唯讀初始來源；某指令 key 一旦被寫入（含被刪到空清單）即以 map 內的值為準、不再回填舊清單。fallback 以「key 是否在 map 中」判斷而非「map 是否存在」，避免對任一指令的首次刪除連帶清空其他尚未操作指令的繼承名單。
   - `command_hotkeys`：指令頁快捷鍵（指令層級 / MRU 觸發），結構為 `{ <指令key>: "KEY" }`。
   - `command_name_hotkeys`：指令頁快捷鍵（名稱層級，needs_name 指令下特定名稱專屬），結構為 `{ <指令key>: { <名稱>: "KEY" } }`。
-  - 兩者共用同一份按鍵去重池（設定其中一筆會清掉另一層裡值相同的按鍵），確保同一實體按鍵在「指令」命名空間裡只對應唯一觸發目標；改名會遷移該名稱的專屬快捷鍵、刪除名稱會連帶清除其快捷鍵，避免孤兒綁定。與技能／怪物是各自獨立的命名空間（僅指令彼此之間去重，不互相清除）；`HotkeyManager` 實際觸發時三個命名空間不互斥，同一按鍵若同時綁在技能／怪物／指令上，全部會一起觸發。按下快捷鍵＝觸發一次「複製」：指令層級複製最近使用的名稱，名稱層級固定複製綁定當下的那個名稱，皆等同點擊該指令卡的複製鈕 / 名稱 chip。讀寫走 `ConfigManager.get_command_hotkey` / `get_command_name_hotkey` / `get_command_hotkey_target` / `set_command_hotkey` / `set_command_name_hotkey`。
+  - 兩者共用同一份按鍵去重池（設定其中一筆會清掉另一層裡值相同的按鍵），確保同一實體按鍵在「指令」命名空間裡只對應唯一觸發目標；改名會遷移該名稱的專屬快捷鍵、刪除名稱會連帶清除其快捷鍵，避免孤兒綁定。與技能是各自獨立的命名空間（僅指令彼此之間去重，不互相清除）；`HotkeyManager` 實際觸發時兩個命名空間不互斥，同一按鍵若同時綁在技能與指令上，兩者會一起觸發。按下快捷鍵＝觸發一次「複製」：指令層級複製最近使用的名稱，名稱層級固定複製綁定當下的那個名稱，皆等同點擊該指令卡的複製鈕 / 名稱 chip。讀寫走 `ConfigManager.get_command_hotkey` / `get_command_name_hotkey` / `get_command_hotkey_target` / `set_command_hotkey` / `set_command_name_hotkey`。
   - `command_hotkeys_enabled`：指令快捷鍵觸發總開關（bool，預設 `true`）。關閉後 `HotkeyManager` 比對按鍵時整個跳過指令命名空間，任何指令快捷鍵按下都不會觸發複製；不影響設定／清除快捷鍵本身。讀寫走 `ConfigManager.get_command_hotkeys_enabled` / `set_command_hotkeys_enabled`。
   - `command_hotkey_overlay_enabled`：指令頁「顯示快捷鍵小窗」勾選狀態（bool，預設 `false`）。啟動時由 `CommandPageV2` 還原 —— 勾選中就把 `CommandHotkeyOverlayV2` 自動開回來；小窗自己的 X 關閉也會寫回 `false`。小窗位置不持久化（每次從預設座標出現）。讀寫走 `ConfigManager.get_command_hotkey_overlay_enabled` / `set_command_hotkey_overlay_enabled`。
   - `messages`：複製訊息頁存的整段訊息（`list[str]`，新的在前）。內容整段由使用者輸入，重複內容不重覆存、上限 100 則（達上限時拒絕新增而非擠掉最舊的）。讀寫走 `ConfigManager.get_messages` / `add_message` / `update_message` / `remove_message`。
-  - `countdown_urgent_color`：倒數小窗「最後階段文字變色」（bool，預設 `true`）。計時中剩餘秒數 ≤ 該小窗的提前提示秒數（技能為 per-skill override 或全域 `alert_before_seconds`，怪物為 `alert_before`）時倒數文字轉黃，最後 3 秒轉紅；不看該技能是否開啟提前提示。由全域設定對話框切換，`apply_settings` 即時套用到存活小窗。
-  - `skill_window_click_through`：倒數小窗「滑鼠穿透」（bool，預設 `false`）。開啟後所有技能／怪物小窗不攔截滑鼠，點擊落到底下的遊戲；同時按住 Ctrl+Shift 時暫時恢復可互動（拖曳／重置／關閉），放開後恢復穿透（拖曳中放開會等拖曳結束）。由全域設定對話框切換，`apply_settings` 即時套用、不重建小窗。
+  - `countdown_urgent_color`：倒數小窗「最後階段文字變色」（bool，預設 `true`）。計時中剩餘秒數 ≤ 該小窗的提前提示秒數（per-skill override 或全域 `alert_before_seconds`）時倒數文字轉黃，最後 3 秒轉紅；不看該技能是否開啟提前提示。由全域設定對話框切換，`apply_settings` 即時套用到存活小窗。
+  - `skill_window_click_through`：倒數小窗「滑鼠穿透」（bool，預設 `false`）。開啟後所有倒數小窗不攔截滑鼠，點擊落到底下的遊戲；同時按住 Ctrl+Shift 時暫時恢復可互動（拖曳／重置／關閉），放開後恢復穿透（拖曳中放開會等拖曳結束）。由全域設定對話框切換，`apply_settings` 即時套用、不重建小窗。
   - 以上兩個 key 舊版設定檔沒有時一律用 `DEFAULT_USER_SETTINGS` 的預設值。
   - `last_seen_version`：使用者最後看過「這次更新」的版本號（str）。啟動時與 `version.VERSION` 比對，較舊就自動開一次「這次更新」（列出兩者之間的版本），開窗前先寫回目前版本。三態：`""` = 全新安裝（`DEFAULT_USER_SETTINGS` 的值，不跳）；缺 key = 從加入此功能前的版本升上來（只列目前版本）；版本字串 = 正常比對。讀寫走 `ConfigManager.get_last_seen_version` / `set_last_seen_version`。
   - `skill_voice_texts` / `skill_alert_voice_texts`：技能自訂語音文字（冷卻完成 / 提前提示各一份），結構為 `{ <skill_id>: "要念的文字" }`，預設 `{}`。全域、所有配置共用：配置沒有該技能的音效覆寫時（含新建配置）預設念這段文字。技能設定對話框選「自訂語音」儲存即寫入（以最後一次輸入為準）；文字清空或改回技能名稱＝移除該技能的項目。非 dict、非字串或空白項目在讀取時丟棄。讀寫走 `ConfigManager.get_skill_voice_texts` / `set_skill_voice_text`。
-- `monsters` / `overlays`：各自的狀態完整存於此，不拆到 profiles
 
 ## config_user.json（user 可變區實際儲存位置）
 
-從 `config-static-merge` 起，`settings` / `monsters` / `overlays` 三個全域可變區實際**只**儲存在 `config_user.json`（與 `config.json` 同層）。`ConfigManager` 啟動時：
+從 `config-static-merge` 起，`settings` 這個全域可變區實際**只**儲存在 `config_user.json`（與 `config.json` 同層）。`ConfigManager` 啟動時：
 
 - 一律讀 `config.json` 取靜態區（`skills` / `items`）
-- 若 `config_user.json` 存在 → 讀入後覆蓋 in-memory 的 settings / monsters / overlays
+- 若 `config_user.json` 存在 → 讀入後覆蓋 in-memory 的 settings
 - 若 `config_user.json` 不存在 + `config.json` 含 `_user_data_stripped: true` → 建空白 user 檔（防止讀到 release placeholder）
-- 若 `config_user.json` 不存在 + 無 stripped 標記（pre-split 升級）→ 從 `config.json` 抽出三欄寫成 user 檔
+- 若 `config_user.json` 不存在 + 無 stripped 標記（pre-split 升級）→ 從 `config.json` 抽出 settings 寫成 user 檔
+- 舊版 user 檔內的 `monsters` / `overlays`（怪物重生 / 浮動圖片，功能已移除）讀到就忽略，`save()` 後不再回寫
 
 `save()` 只寫 `config_user.json`，`config.json` 在程式運行期間磁碟內容不變。
 

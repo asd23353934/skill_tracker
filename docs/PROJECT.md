@@ -21,9 +21,9 @@ main.py                  # 入口（薄 wrapper — 佔 single instance 鎖後�
 main_v2.py               # V2 入口（紫色漸層 dashboard，正式 UI）
 version.py               # 版本號 (VERSION = "x.y.z")
 config.json              # 靜態：skills / items 元資料（tracked）
-config_user.json         # 可變：settings / monsters / overlays（gitignored，ConfigManager 自建）
+config_user.json         # 可變：settings（gitignored，ConfigManager 自建）
 profiles/                # 使用者配置檔 JSON（gitignored）
-images/                  # 技能 / 怪物圖示
+images/                  # 技能 / BOSS / 道具圖示
 sounds/                  # 音效檔案
 icon.ico / icon.png      # app icon（.ico 給 exe；.png 給 V2 sidebar logo）
 release.py               # 發布單一入口（前置檢查→strip→build→restore→zip；唯一該跑的打包指令）
@@ -43,26 +43,24 @@ src/infrastructure/      # 外部邊界（檔案 I/O、OS、第三方）
   key_state.py           # 全域修飾鍵狀態（GetAsyncKeyState）；小窗滑鼠穿透時偵測 Ctrl+Shift 暫時解除
 src/domain/              # 純 Python 領域層（零 Qt 依賴）
   models.py              # 領域資料模型
-  services.py            # SkillService / MonsterService
+  services.py            # SkillService
   potion_service.py      # 藥水費用計算 / autosave / 紀錄序列化
   exp_table.py           # 經典 pre-Big-Bang 楓之谷每級所需經驗（Lv1–199；Artale 同系）
   exp_service.py         # 升級時間估算（區間經驗 / 需打隻數 / 預估時間）
   job_groups.py          # 玩家技能職業分組順序 / 分組預設折疊規則 / 新增配置的職業範本 / 拖曳排序套用
 src/ui/                  # V1/V2 共用控制層（V1 已下架；保留共用基礎）
   app_core.py            # AppCoreMixin — 提供 V2AppContext 的 domain backing
-                         #   技能 / 怪物互動 + profile CRUD + apply_settings + switch_profile + delegates
+                         #   技能互動 + profile CRUD + apply_settings + switch_profile + delegates
   dispatcher.py          # Dispatcher — 跨執行緒安全的回呼排程
   skill_pixmap_cache.py  # 技能 QPixmap 多尺寸預載快取
   hotkey_manager.py      # pynput 鍵盤監聽 / 快捷鍵綁定
   window_manager.py      # 浮動技能視窗生命週期 / 固定順序多排排列（顯示中的小窗依技能頁順序〔含拖曳排序〕緊密排列，
                          #   關閉後往前補位；行距＝小窗實際高度）/ 滑鼠穿透與 Ctrl+Shift 輪詢
-  overlay_manager.py     # 浮動圖片視窗管理
   skill_window.py        # 單一技能倒數視窗（QWidget frameless；最後階段文字變色 / hover 資訊 tooltip / 滑鼠穿透切換）
-  overlay_window.py      # 浮動圖片視窗（QWidget frameless, 透明）
   theme.py               # 共用主題常量 AppTheme（浮動視窗 / hotkey manager 等使用；V2 頁面用 V2Theme）
   window_geometry.py     # 浮動視窗跨螢幕幾何：位置 clamp（防多螢幕拔除後座標看不見）
                          #   + DpiSizeGuardMixin（拖到不同縮放螢幕後補回縮水的邏輯尺寸，
-                         #   技能小窗與浮動圖片共用；子類別實作 _target_size 回報合法尺寸）
+                         #   由技能小窗使用；子類別實作 _target_size 回報合法尺寸）
 src/ui_v2/               # V2 UI（正式 UI）
   page_registry.py       # 頁面註冊單一來源（key / 標題 / lucide icon / tooltip / factory）；main_v2 與 sidebar_v2 共讀
   theme_v2.py            # V2 主題常量 V2Theme
@@ -72,12 +70,11 @@ src/ui_v2/               # V2 UI（正式 UI）
                          #   另含跨頁共用 helper：icon_button（純圖示方形鈕）/
                          #   clear_layout_widgets（清空 layout）/ show_toast（toast 容錯包裝）
   toast_v2.py            # V2 Toast 浮層（右下角、fade-out、PlainText 防注入）
-  hotkey_hint_v2.py      # 快捷鍵設定提示小窗（技能/怪物/指令共用 HotkeyManager 捕捉時的視覺提示，
+  hotkey_hint_v2.py      # 快捷鍵設定提示小窗（技能/指令共用 HotkeyManager 捕捉時的視覺提示，
                          #   取代 main_v2 原本只印 console 的 _NoopHeader）
   lucide.py / icons/     # Lucide SVG 圖示載入 + 來源
   pages/
     skill_page_v2.py / skill_column_v2.py / skill_card_v2.py   # 卡片把手 / 分組標題可拖曳排序（同分組內）
-    monster_page_v2.py / overlay_page_v2.py /
     potion_page_v2.py / mapleworld_page_v2.py
     exp_calculator_page_v2.py # 經驗值計算器（升級時間估算；純邏輯走 exp_service）
     command_page_v2.py        # 指令快速複製（資料驅動 _GROUPS；需名稱者以名稱 chips 增刪改；

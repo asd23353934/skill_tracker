@@ -7,7 +7,7 @@ clamp_pos 為純函式版本接受 screen_rect 參數方便單元測試；clamp_
 包裝，用 QApplication 當前所有螢幕的 union geometry。
 
 DpiSizeGuardMixin：拖進 DPI 縮放比例不同的螢幕後，把縮水的邏輯尺寸補回來。
-SkillWindow 與 OverlayWindow 共用。
+SkillWindow 使用。
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ class DpiSizeGuardMixin:
     """跨不同縮放螢幕拖曳後，把被 DPI 切換縮掉的邏輯尺寸補回來
 
     適用對象：frameless + Tool、**自己用 move() 拖曳**、paintEvent 依一組固定尺寸
-    作畫的浮動視窗（SkillWindow / OverlayWindow）。
+    作畫的浮動視窗（SkillWindow）。
 
     成因：這類小窗的拖曳不是系統原生拖曳，而是程式自己呼叫 move()。拖進 DPI 縮放
     比例不同的螢幕時 Windows 送 WM_DPICHANGED，而 Qt 對「由 setGeometry 引發的
