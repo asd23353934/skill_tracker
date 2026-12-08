@@ -11,7 +11,7 @@
 生成的 config_user.json 就被打包進 ZIP，使用者一更新設定全被覆蓋成預設值。
 
 流程：
-    1. 前置檢查      資源齊全、.ps1 帶 BOM、沒有殘留備份檔
+    1. 前置檢查      資源齊全、.ps1 帶 BOM、沒有殘留備份檔、ruff 慣例檢查
     2. strip config  config.json 的 user 可變區重設為出廠預設
     3. build         PyInstaller
     4. restore       還原 config.json（**保證執行**，build 失敗也會還原）
@@ -149,6 +149,32 @@ def check_dist_user_data() -> bool:
     return True
 
 
+def check_ruff() -> bool:
+    """程式碼慣例檢查（規則在 pyproject.toml）
+
+    沒裝 ruff 算失敗而不是略過：略過等於沒守門，違規會照樣被發出去。
+    """
+    version = subprocess.run(
+        [sys.executable, "-m", "ruff", "--version"],
+        capture_output=True, text=True,
+    )
+    if version.returncode != 0:
+        print("  ❌ 沒有安裝 ruff，請先執行：pip install -r requirements-dev.txt")
+        return False
+
+    result = subprocess.run(
+        [sys.executable, "-m", "ruff", "check", "--no-cache", "--output-format", "concise", "."],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if result.returncode != 0:
+        print(f"  ❌ ruff 檢查有違規（{version.stdout.strip()}）：")
+        for line in result.stdout.strip().splitlines():
+            print(f"      {line}")
+        return False
+    print(f"  ✅ ruff 慣例檢查通過（{version.stdout.strip()}）")
+    return True
+
+
 def preflight() -> bool:
     """跑完所有前置檢查，回傳是否全部通過"""
     print("=" * 55)
@@ -161,6 +187,7 @@ def preflight() -> bool:
         ".ps1 BOM":       check_ps1_bom(),
         "殘留備份":       check_no_stale_backup(),
         "dist/ 使用者資料": check_dist_user_data(),
+        "ruff":           check_ruff(),
     }
     failed = [name for name, ok in checks.items() if not ok]
     if failed:

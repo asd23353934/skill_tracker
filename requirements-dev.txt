@@ -1,0 +1,3 @@
+# 開發用工具（打包不需要）：pip install -r requirements-dev.txt
+# 鎖死版本：ruff 不同版本的規則判定會變，兩台電腦要檢查出一樣的結果
+ruff==0.17.6
