@@ -25,7 +25,7 @@ python bump_version.py
 | 2. strip | `config.json` 的 user 可變區重設為出廠預設並加上 `_user_data_stripped` 標記 |
 | 3. build | `pyinstaller skill_tracker.spec` |
 | 4. restore | 還原 `config.json` —— 放在 `finally`，**build 失敗也一定會還原** |
-| 5. zip | 排除所有使用者資料，壓完回讀 ZIP 驗證；驗出使用者資料就刪檔並中止 |
+| 5. zip | 排除所有使用者資料，壓完回讀 ZIP 驗證；驗出使用者資料就刪檔並中止；最後掃描孤兒檔 |
 
 選項：`--no-build` 跳過 PyInstaller，直接用現有 `dist/` 重新打包。
 
@@ -44,6 +44,49 @@ v4.10.2 的事故：使用者資料當時寫在 PyInstaller 的 `_internal/`，�
 
 > **新增任何一種使用者可寫檔案時，必須同步加進 `src/infrastructure/helpers.py` 的
 > `USER_DATA_FILES` / `USER_DATA_DIRS`。** 那是單一來源，漏加就會重演同一個 bug。
+
+---
+
+## 孤兒檔 — 刪掉的檔案不會從使用者機器上消失
+
+`update_launcher.ps1` 的兩條解壓路徑都**只覆寫、不刪除**：
+
+- `Expand-ZipFast` → `ZipFileExtensions::ExtractToFile(entry, target, $true)`
+- fallback 的 `Expand-Archive -Force`
+
+兩者都只處理 ZIP 裡有的 entry，解壓前也沒有清空 `_internal/` 的步驟。所以
+**任何從 ZIP 裡消失的檔案，都會永久留在靠自動更新升上來的使用者機器上**
+（乾淨安裝不受影響）。
+
+分清楚哪些會留下：
+
+| 類型 | 打包後的落點 | 刪掉後會留下嗎 |
+|------|--------------|----------------|
+| `.py` 原始碼 | 編進 exe 內的單一 PYZ | **不會**，整塊換新 |
+| `images/*.png` | `_internal/` 散檔（spec 的 `datas`） | **會** |
+| `src/ui_v2/icons/*.svg` | 同上 | **會** |
+| `sounds/*` | exe 同層 | **會** |
+| PySide6 / Python runtime DLL | `_internal/` 散檔 | **會**（升 PySide6 時量最大） |
+
+所以砍掉一整頁（`*_page_v2.py` + manager）不會留下任何痕跡，但**跟著砍掉的圖示
+和音效會**。
+
+### 掃描
+
+`zip_release.py` 在 ZIP 通過使用者資料驗證後，自動比對
+`release_manifest.json`（上次發布記錄的產物清單，入版控）列出這次消失的檔案。
+
+**只報告，不阻擋** —— 刪檔多半是故意的，重點是看得見。真的想清乾淨只有一條路：
+請使用者重新下載完整 ZIP 解到新資料夾。
+
+基準是「上次**發布**時記錄的清單」，不保證剛好是前一個版本號；報告會印出它比的
+是哪一版。manifest 只在 ZIP 通過全部驗證後才更新，中止的發布不會污染基準。
+
+單獨跑（只掃描、不寫入基準）：
+
+```bash
+python scripts/scan_orphan_files.py dist/skill_tracker_v4.18.0.zip
+```
 
 ---
 

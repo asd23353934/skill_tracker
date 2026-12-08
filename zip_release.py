@@ -11,6 +11,15 @@ import shutil
 import sys
 import zipfile
 
+# Windows 主控台預設 cp950，編不出本檔大量使用的 emoji。release.py 會先設好
+# PYTHONIOENCODING 再叫子行程，但 RELEASE.md 也教人單獨跑這支除錯 —— 那條路
+# 以前會在第一個 print 就 UnicodeEncodeError 掛掉，所以這裡自己補一次。
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
 from src.infrastructure.helpers import USER_DATA_DIRS, USER_DATA_FILES
 
 
@@ -178,6 +187,20 @@ def zip_release() -> int:
         print("   這些檔案會在使用者更新時覆蓋掉他們的個人設定。")
         os.remove(zip_path)
         return 1
+
+    # ── 孤兒檔掃描：這次從 ZIP 裡消失的檔案會永久留在使用者機器上 ──
+    # 解壓只覆寫不刪檔（見 scripts/scan_orphan_files.py 的說明）。只報告不阻擋
+    # —— 刪檔多半是故意的，但要看得見。manifest 擺在 leak 驗證**之後**更新，
+    # 中止的發布不會污染下一次的比對基準。
+    print()
+    print("  🔭 孤兒檔掃描（上一版有、這一版沒有的檔案）")
+    try:
+        from scripts.scan_orphan_files import record, scan
+        scan(zip_path)
+        record(zip_path, version)
+    except Exception as e:
+        # 掃描壞掉不該擋住一個已經驗證過的 ZIP，但要講出來
+        print(f"  ⚠️  孤兒檔掃描失敗（{e}）—— ZIP 本身沒問題，照常發布")
 
     # 統計結果（src_bytes 已在壓縮迴圈中累加，不重走目錄樹）
     zip_bytes = os.path.getsize(zip_path)

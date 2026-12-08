@@ -27,8 +27,11 @@ images/                  # 技能 / BOSS / 道具圖示
 sounds/                  # 音效檔案
 icon.ico / icon.png      # app icon（.ico 給 exe；.png 給 V2 sidebar logo）
 release.py               # 發布單一入口（前置檢查→strip→build→restore→zip；唯一該跑的打包指令）
+release_manifest.json    # 上次發布的產物清單（入版控）；供孤兒檔掃描比對，由 zip_release.py 自動更新
 scripts/
   strip_config_for_release.py  # release 前清 config.json 內可變區（--restore 還原）；由 release.py 呼叫
+  scan_orphan_files.py         # 比對 release_manifest.json，列出這次從 ZIP 消失、
+                               #   會永久留在使用者機器上的檔案（解壓只覆寫不刪檔）；由 zip_release.py 呼叫
   gen_job_skill_icons.py       # 補齊玩家技能缺少的 placeholder 圖示（職業色塊 + 技能名首字；已存在不覆蓋）
 src/infrastructure/      # 外部邊界（檔案 I/O、OS、第三方）
   config_manager.py      # 靜態 config.json（_internal/）+ 可變 config_user.json（exe 同層）分檔讀寫 + legacy 位置遷移
