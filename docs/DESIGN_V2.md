@@ -21,7 +21,7 @@
 | `BORDER_HOVER` | `#42424a` | hover 邊框 |
 | `TEXT_HI` | `#f1f2f5` | 主標題、數字 |
 | `TEXT` | `#a8aab2` | 正文 |
-| `TEXT_DIM` | `#6e7079` | 次要標籤、副標 |
+| `TEXT_DIM` | `#6e7079` | 次要標籤、副標（⚠ 在任何底色上都 **不到 4.5:1**，見下方規則） |
 | `TEXT_MUTED` | `#454650` | 月份字、年份字、disabled |
 
 ### 1.2 強調色（功能色）
@@ -42,6 +42,12 @@
 - **絕對不准** 同一張卡片用 3 種以上強調色
 - 強調色預設用於 icon、數字、active 邊條，**不用於文字段落**
 - delta 標籤只能用 `GREEN`（正）或 `RED`（負）
+- **拿強調色當文字色之前先算對比**（WCAG AA 一般文字需 4.5:1）。
+  `StatusChip` 正是這種用法 —— accent 當文字、`alpha(accent, 38)` 當底，
+  底還要再跟下層合成才是真正的背景色。實測各色在 `BG_MID` 上當 chip：
+  CYAN 7.66、GREEN 7.71、ORANGE 6.23、PINK 5.18、BLUE 4.72、RED 4.65 都過，
+  **PURPLE 只有 4.29，不過**。指令頁的「其他」組原本用 PURPLE，已改 PINK。
+  `verify/verify_command_page_v2.py` 有守門測試可直接抄。
 
 ---
 

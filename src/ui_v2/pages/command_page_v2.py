@@ -15,6 +15,17 @@
 
 指令按使用情境分組定義於 _GROUPS（再攤平為 _COMMANDS 供共用）；增刪指令或調整分組／順序只需改 _GROUPS。
 
+## 搜尋
+
+頁首搜尋框即時過濾（關鍵字比對指令關鍵字 / 用途說明 / 分組名 / 該指令已記住的名稱，
+所以搜玩家名稱可以找出「對他用過哪些指令」）。開頭的 `/` 會被忽略，打「/邀請」或
+「邀請」都找得到。Ctrl+F 聚焦、Esc 清空、Enter 直接複製第一筆（語意同該指令的快捷鍵，
+needs_name 取最近使用的名稱）。
+
+過濾走 `_rebuild_list()` 整份重建而不是 show/hide：no-arg 卡片兩兩併排，單獨隱藏其中
+一張會在列裡留下洞。重建會回收所有卡片，所以 `_hotkey_chips` / `_needs_name_cards`
+兩份對照務必一併清空，否則 `refresh_hotkey_badges()` 會踩到已刪除的 C++ 物件。
+
 ## 指令快捷鍵（獨立命名空間，僅供快速複製；分指令層級 / 名稱層級兩層）
 
 每個指令卡右側都有快捷鍵 chip（指令層級）：點值鍵進入捕捉模式（沿用 HotkeyManager），
@@ -69,11 +80,13 @@ from PySide6.QtWidgets import (
     QScrollArea, QApplication, QLineEdit, QPushButton, QCheckBox, QMessageBox,
 )
 from PySide6.QtCore import Qt, QSize, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
 
 from src.ui_v2.theme_v2 import V2Theme as T
 from src.ui_v2.lucide import lucide_icon
 from src.ui_v2.components import (
     make_primary_button, IconBadge, StatusChip, icon_button,
+    clear_layout_widgets,
 )
 from src.ui_v2.flow_layout import FlowLayout
 from src.ui_v2.pages.skill_card_v2 import InputChip
@@ -137,7 +150,10 @@ _GROUPS: list[_Group] = [
         _Command("block", "/封鎖", "/封鎖 {name}", "封鎖指定玩家的聊天內容", True),
         _Command("unblock", "/解除封鎖", "/解除封鎖 {name}", "解除對指定玩家的聊天封鎖", True),
     ]),
-    _Group("其他", "settings", T.PURPLE, [
+    # PURPLE 當分組色時，數量 chip 的對比只有 4.29:1 —— chip 的底是
+    # alpha(accent,38) 疊在頁面底上，算出來就是這個數，過不了 WCAG AA。
+    # PINK 在同樣算法下是 5.18:1，語意上「特殊／稀有」也還算貼近雜項組。
+    _Group("其他", "settings", T.PINK, [
         _Command("location", "/位置", "/位置", "確認目前地圖的位置情況", False),
         _Command("leave_raid", "/離開突擊", "/離開突擊", "離開突擊地圖（限突擊中使用）", False),
         _Command("leave_practice_raid", "/離開練習突擊", "/離開練習突擊", "離開突擊練習地圖（僅限突擊練習中使用）", False),
@@ -337,7 +353,7 @@ class _NeedsNameCard(QFrame):
         desc = QLabel(cmd.description)
         desc.setTextFormat(Qt.TextFormat.PlainText)
         desc.setWordWrap(True)
-        desc.setStyleSheet(f"color: {T.TEXT_DIM}; background: transparent; font-size: 11px;")
+        desc.setStyleSheet(f"color: {T.TEXT}; background: transparent; font-size: 11px;")
         head.addWidget(desc)
         head_row.addLayout(head, 1)
         head_row.addWidget(page._make_hotkey_chip(cmd))
@@ -351,8 +367,10 @@ class _NeedsNameCard(QFrame):
 
         self._empty_hint = QLabel("尚無常用名稱，於下方輸入後按「複製」即記住")
         self._empty_hint.setTextFormat(Qt.TextFormat.PlainText)
+        # TEXT_MUTED 在卡片底(BG_ELEVATED)只有 1.61:1，等於看不見 —— 而這句
+        # 正是新使用者唯一的引導，最該被看到。改用 TEXT(6.49:1，過 WCAG AA)。
         self._empty_hint.setStyleSheet(
-            f"color: {T.TEXT_MUTED}; background: transparent; font-size: 11px;")
+            f"color: {T.TEXT}; background: transparent; font-size: 11px;")
         root.addWidget(self._empty_hint)
 
         # 下：新增名稱輸入 + 新增並複製鈕
@@ -438,6 +456,9 @@ class CommandPageV2(QWidget):
         self._needs_name_cards: dict[str, "_NeedsNameCard"] = {}
         self._hotkey_overlay: CommandHotkeyOverlayV2 | None = None
         self._copy_flash: CommandCopyFlashV2 | None = None
+        # 搜尋狀態：_rebuild_list() 會用到，必須在 _build() 之前就位
+        self._keyword = ""
+        self._visible_cmds: list[_Command] = []
         self._build()
         if app is not None:
             # 自我註冊：HotkeyManager 捕捉指令快捷鍵完成後走 app.command_page 查表 / 觸發
@@ -455,6 +476,36 @@ class CommandPageV2(QWidget):
         title_row = QHBoxLayout()
         title_row.setSpacing(T.S_SM)
         title_row.addWidget(T.make_label("指令", T.FONT_SECTION))
+
+        # 搜尋：24 個指令分散在 6 組，沒有它就得先想起指令在哪一組再捲過去
+        self._search = _ChipLineEdit("", self._clear_search)   # Esc → 清空
+        self._search.setPlaceholderText("搜尋指令、說明或已記住的名稱…（Ctrl+F）")
+        self._search.setFixedHeight(26)
+        self._search.setFixedWidth(300)
+        self._search.setClearButtonEnabled(True)
+        self._search.setToolTip(
+            "輸入關鍵字即時過濾；Enter 直接複製第一筆、Esc 清空")
+        self._search.setStyleSheet(
+            f"QLineEdit {{ color: {T.TEXT_HI}; background: {T.BG_INPUT};"
+            f" border: 1px solid {T.BORDER}; border-radius: {T.R_SM}px;"
+            f" padding: 0 10px; font-size: 12px; }}"
+            f"QLineEdit:focus {{ border-color: {T.ORANGE}; }}")
+        self._search.textChanged.connect(lambda _: self._filter_timer.start())
+        self._search.returnPressed.connect(self._copy_first_match)
+        title_row.addSpacing(T.S_MD)
+        title_row.addWidget(self._search)
+
+        # 打字過程（尤其中文 IME 組字）不要每個字都重建整份清單
+        self._filter_timer = QTimer(self)
+        self._filter_timer.setSingleShot(True)
+        self._filter_timer.setInterval(150)
+        self._filter_timer.timeout.connect(self._apply_search)
+
+        # 預設的 WindowShortcut 代表在任何一頁按 Ctrl+F 都會打到這裡
+        # （頁面都活在同一個 QStackedWidget 裡，只是沒顯示）—— 所以
+        # _focus_search 自己再確認一次目前是不是這一頁。
+        QShortcut(QKeySequence.StandardKey.Find, self, self._focus_search)
+
         title_row.addStretch()
 
         self._enabled_cb = QCheckBox("啟用快捷鍵觸發")
@@ -489,7 +540,7 @@ class CommandPageV2(QWidget):
         hint_row.setSpacing(T.S_SM)
         hint = QLabel("點「複製」或名稱小塊把指令複製到剪貼簿，切回遊戲貼上即可送出。")
         hint.setTextFormat(Qt.TextFormat.PlainText)
-        hint.setStyleSheet(f"color: {T.TEXT_DIM}; background: transparent; font-size: 12px;")
+        hint.setStyleSheet(f"color: {T.TEXT}; background: transparent; font-size: 12px;")
         hint_row.addWidget(hint)
         hint_row.addStretch()
         hint_row.addWidget(self._make_danger_btn("重置名稱", "確定要清除所有指令記住的名稱嗎？\n"
@@ -504,19 +555,154 @@ class CommandPageV2(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
         host = QWidget()
-        col = QVBoxLayout(host)
-        col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(T.S_XS)
-        for gi, group in enumerate(_GROUPS):
-            col.addWidget(self._build_group_header(group, first=(gi == 0)))
-            col.addWidget(self._build_group_body(group.commands))
-        col.addStretch()
+        self._list_col = QVBoxLayout(host)
+        self._list_col.setContentsMargins(0, 0, 0, 0)
+        self._list_col.setSpacing(T.S_XS)
+        self._rebuild_list()
         scroll.setWidget(host)
         root.addWidget(scroll, 1)
 
-    def _build_group_header(self, group: _Group, first: bool = False) -> QWidget:
+    # ── 搜尋 ──
+    def _focus_search(self):
+        """Ctrl+F：聚焦搜尋框。只在這一頁顯示中時才動作（見 _build 的註解）"""
+        if not self.isVisible():
+            return
+        self._search.setFocus()
+        self._search.selectAll()
+
+    def _clear_search(self):
+        """Esc：清空關鍵字並放掉焦點（清空本身會觸發重建）"""
+        if self._search.text():
+            self._search.clear()
+        else:
+            self._search.clearFocus()
+
+    def _apply_search(self):
+        """關鍵字真的變了才重建 —— 重建會回收 _NeedsNameCard，
+        連帶清掉使用者可能正在那些輸入框裡打到一半的名稱。
+        """
+        keyword = self._search.text().strip().lstrip("/").lower()
+        if keyword == self._keyword:
+            return
+        self._keyword = keyword
+        self._rebuild_list()
+
+    def _rank(self, cmd: _Command, group: _Group) -> int | None:
+        """關鍵字命中哪個欄位；回 None ＝ 不命中。數字小的排前面
+
+        分級的理由：打「密語」時想要的是 `/密語`，不是說明裡寫著
+        「秒回最後一封密語」的 `/回覆`。不分級就會被說明命中的洗到前面，
+        Enter 直接複製的那一筆也會抓錯。
+        """
+        kw = self._keyword
+        if not kw:
+            return 0
+        if kw in cmd.label.lower():
+            return 0                                    # 指令本身
+        if cmd.needs_name and any(kw in n.lower() for n in self.names_for(cmd.key)):
+            return 1                                    # 記住的名稱
+        if kw in group.title.lower():
+            return 2                                    # 分組名
+        if kw in cmd.description.lower():
+            return 3                                    # 用途說明
+        return None
+
+    def _ranked_hits(self) -> list[_Command]:
+        """搜尋模式用的扁平結果：依命中層級排序，同級維持 _GROUPS 原順序"""
+        scored: list[tuple[int, int, _Command]] = []
+        seq = 0
+        for group in _GROUPS:
+            for cmd in group.commands:
+                rank = self._rank(cmd, group)
+                if rank is not None:
+                    scored.append((rank, seq, cmd))
+                seq += 1
+        scored.sort(key=lambda t: (t[0], t[1]))
+        return [cmd for _, _, cmd in scored]
+
+    def _rebuild_list(self):
+        """依目前關鍵字重建整份清單（空組不顯示；全無命中顯示提示）
+
+        重建而非 show/hide：no-arg 卡片是兩兩併排的，單獨隱藏其中一張會
+        在列裡留下一個洞，還得自己重排配對 —— 直接重建反而單純。
+        24 個指令的量級，重建成本可以忽略。
+        """
+        clear_layout_widgets(self._list_col)
+        # 這兩份對照持有的是剛被回收的 widget，不清掉之後 refresh 會踩到
+        # 已刪除的 C++ 物件（RuntimeError）
+        self._hotkey_chips.clear()
+        self._needs_name_cards.clear()
+        self._visible_cmds = []
+
+        if self._keyword:
+            # 搜尋模式：攤平成一份依相關度排序的清單。
+            # 維持分組會讓「最相關的那筆」不一定在最上面，Enter 要複製哪一筆
+            # 也就說不清楚 —— 搜尋時相關度比分類重要。
+            hits = self._ranked_hits()
+            self._visible_cmds = hits
+            if hits:
+                self._list_col.addWidget(self._build_search_header(len(hits)))
+                self._list_col.addWidget(self._build_group_body(hits))
+        else:
+            first = True
+            for group in _GROUPS:
+                self._list_col.addWidget(
+                    self._build_group_header(group, len(group.commands), first=first))
+                self._list_col.addWidget(self._build_group_body(group.commands))
+                self._visible_cmds.extend(group.commands)
+                first = False
+
+        if not self._visible_cmds:
+            empty = QLabel(f"找不到符合「{self._search.text().strip()}」的指令")
+            empty.setTextFormat(Qt.TextFormat.PlainText)
+            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            empty.setStyleSheet(
+                f"color: {T.TEXT}; background: transparent; font-size: 13px;"
+                f" padding: 40px 0;")
+            self._list_col.addWidget(empty)
+
+        self._list_col.addStretch()
+
+    def _copy_first_match(self):
+        """搜尋框按 Enter：直接複製第一筆結果，不必再動滑鼠
+
+        語意與按下該指令的快捷鍵一致（needs_name 取最近使用的名稱），
+        只是不彈螢幕級 flash —— 此時使用者就在 app 裡，in-app toast 看得到。
+        """
+        if not self._visible_cmds:
+            return
+        cmd = self._visible_cmds[0]
+        if cmd.needs_name:
+            names = self.names_for(cmd.key)
+            if names:
+                self.copy_with_name(cmd, names[0])
+                card = self._needs_name_cards.get(cmd.key)
+                if card is not None:
+                    card.reload_chips()
+            else:
+                self._copy(cmd.template.format(name=""))
+        else:
+            self._copy(cmd.template)
+
+    def _build_search_header(self, count: int) -> QWidget:
+        """搜尋模式的標頭：沿用分組標頭的視覺語言，但標的是結果筆數"""
+        row = QWidget()
+        h = QHBoxLayout(row)
+        h.setContentsMargins(T.S_XS, 0, 0, 1)
+        h.setSpacing(T.S_SM)
+        h.addWidget(IconBadge("search", T.ORANGE, 22))
+        h.addWidget(T.make_label("搜尋結果", T.FONT_LABEL, T.TEXT))
+        h.addWidget(StatusChip(str(count), T.ORANGE))
+        h.addWidget(T.make_label("Enter 複製第一筆", T.FONT_CAPTION, T.TEXT))
+        h.addStretch()
+        return row
+
+    def _build_group_header(self, group: _Group, count: int,
+                            first: bool = False) -> QWidget:
         """分組標頭：IconBadge + 標題 + 數量 chip（比照 skill_column_v2 的欄位標頭語言）
 
+        count 是**目前顯示**的筆數（搜尋過濾後），不是分組的總數 ——
+        過濾完還標原本的總數會對不上下面看到的卡片。
         非首組上方留白以區隔分組。
         """
         row = QWidget()
@@ -525,7 +711,7 @@ class CommandPageV2(QWidget):
         h.setSpacing(T.S_SM)
         h.addWidget(IconBadge(group.glyph, group.accent, 22))
         h.addWidget(T.make_label(group.title, T.FONT_LABEL, T.TEXT))
-        h.addWidget(StatusChip(str(len(group.commands)), group.accent))
+        h.addWidget(StatusChip(str(count), group.accent))
         h.addStretch()
         return row
 
@@ -587,7 +773,7 @@ class CommandPageV2(QWidget):
         desc = QLabel(cmd.description)
         desc.setTextFormat(Qt.TextFormat.PlainText)
         desc.setWordWrap(True)
-        desc.setStyleSheet(f"color: {T.TEXT_DIM}; background: transparent; font-size: 11px;")
+        desc.setStyleSheet(f"color: {T.TEXT}; background: transparent; font-size: 11px;")
         left.addWidget(desc)
         lay.addLayout(left, 1)
 
