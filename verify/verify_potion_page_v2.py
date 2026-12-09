@@ -87,7 +87,7 @@ def test_free_text_row_survives_an_unknown_name():
     """
     print("[test_free_text_row_survives_an_unknown_name]")
     page = PotionPageV2(None, _FakeApp(_FakeConfigManager()))
-    sec = page._sections["hp"]
+    sec = page._potion_section
     name = "自己打的藥水"
     check("name really is outside the catalog", potions.exists(name), False)
     sec.add_row({"name": name, "price": 1234})
@@ -104,7 +104,7 @@ def test_satay_price_matches_the_game():
     """使用者回報沙嗲在遊戲裡是 2600 —— 帶進收支頁也要是 2600"""
     print("[test_satay_price_matches_the_game]")
     page = PotionPageV2(None, _FakeApp(_FakeConfigManager()))
-    sec = page._sections["hp"]
+    sec = page._potion_section
     sec.add_row({"name": "沙嗲", "price": potions.price_of("沙嗲")})
     check("satay price", sec._rows[-1].get_data()["price"], 2600)
     page.deleteLater()
@@ -199,9 +199,8 @@ def test_recalc_all_matches_service_summary():
     # 清空預設列、填入已知輸入
     page._loading = True
     try:
-        for sec in page._sections.values():
-            sec.clear()
-        page._sections["hp"].add_row(
+        page._potion_section.clear()
+        page._potion_section.add_row(
             {"name": "test", "price": 1000, "before": 10, "after": 5}
         )
         page._item_section.add_row({"name": "緞帶", "qty": 4, "unit_price": 250})
@@ -391,7 +390,7 @@ def test_potion_rows_use_catalog_and_remember_price():
     print("[test_potion_rows_use_catalog_and_remember_price]")
     cm = _FakeConfigManager()
     page = PotionPageV2(None, _FakeApp(cm))
-    sec = page._sections["hp"]
+    sec = page._potion_section
 
     name = "白色藥水"
     sec.add_row({"name": name, "price": potions.price_of(name)})
@@ -422,16 +421,133 @@ def test_potion_rows_use_catalog_and_remember_price():
     page.deleteLater()
 
 
-def test_potion_section_opens_picker_with_its_kind():
-    """每個分區開挑選器時要帶自己的分類，不是全部混在一起"""
-    print("[test_potion_section_opens_picker_with_its_kind]")
+def test_one_card_holds_every_kind():
+    """支出側只有一張藥水卡，三種分類的藥水都加在同一張上"""
+    print("[test_one_card_holds_every_kind]")
     page = PotionPageV2(None, _FakeApp(_FakeConfigManager()))
-    expected = {"hp": potions.KIND_HP, "mp": potions.KIND_MP,
-                "combined": potions.KIND_BOTH}
-    for key, kind in expected.items():
-        sec = page._sections[key]
-        check(f"{key} section maps to {kind}",
-              sec._KIND_BY_TYPE.get(sec._potion_type), kind)
+    check("只有一個藥水區塊", hasattr(page, "_potion_section"), True)
+    check("舊的三分區欄位已移除", hasattr(page, "_sections"), False)
+    for name in ("白色藥水", "藍色藥水", "蛋糕"):
+        page._potion_section.add_row(
+            {"name": name, "price": potions.price_of(name)})
+    check("三款都在同一張卡上", len(page._potion_section._rows), 3)
+    page.deleteLater()
+
+
+def test_save_format_still_splits_by_kind():
+    """合併成一張卡，但存檔仍是 hp / mp / combined 三份 —— 舊存檔要讀得回來"""
+    print("[test_save_format_still_splits_by_kind]")
+    page = PotionPageV2(None, _FakeApp(_FakeConfigManager()))
+    page._loading = True
+    try:
+        for name in ("白色藥水", "藍色藥水", "蛋糕"):
+            page._potion_section.add_row(
+                {"name": name, "price": potions.price_of(name)})
+    finally:
+        page._loading = False
+    form = page._collect_form()
+    check("HP 款進 hp_potions",
+          [r["name"] for r in form["hp_potions"]], ["白色藥水"])
+    check("MP 款進 mp_potions",
+          [r["name"] for r in form["mp_potions"]], ["藍色藥水"])
+    check("複合款進 combined_potions",
+          [r["name"] for r in form["combined_potions"]], ["蛋糕"])
+    page.deleteLater()
+
+
+def test_unknown_name_is_not_dropped_on_save():
+    """查不到分類的列（手改過名稱）寧可分錯，也不能在存檔時整列消失"""
+    print("[test_unknown_name_is_not_dropped_on_save]")
+    page = PotionPageV2(None, _FakeApp(_FakeConfigManager()))
+    name = "自己打的藥水"
+    check("真的不在目錄裡", potions.exists(name), False)
+    page._loading = True
+    try:
+        page._potion_section.add_row({"name": name, "price": 10})
+    finally:
+        page._loading = False
+    form = page._collect_form()
+    everything = (form["hp_potions"] + form["mp_potions"]
+                  + form["combined_potions"])
+    check("還在存檔裡", [r["name"] for r in everything], [name])
+    page.deleteLater()
+
+
+def test_old_three_bucket_record_loads_onto_one_card():
+    """三分區時代存的檔，載進來要全部落在同一張卡上"""
+    print("[test_old_three_bucket_record_loads_onto_one_card]")
+    page = PotionPageV2(None, _FakeApp(_FakeConfigManager()))
+    page._loading = True
+    try:
+        page._restore_form({
+            "hp_potions":       [{"name": "白色藥水", "price": 304}],
+            "mp_potions":       [{"name": "藍色藥水", "price": 190}],
+            "combined_potions": [{"name": "蛋糕", "price": 304}],
+        })
+    finally:
+        page._loading = False
+    names = [r["name"] for r in page._potion_section.get_rows_data()]
+    check("三份清單串成一張卡", names, ["白色藥水", "藍色藥水", "蛋糕"])
+    page.deleteLater()
+
+
+def test_row_shows_its_kind_with_a_colour_stripe():
+    """合併後，列左緣的色條是唯一還看得出分類的地方
+
+    而且色條**必須**用 objectName 限定 —— 不限定的 `QFrame` 選擇器會一路套到
+    子 QFrame（單價框、前/後框、消耗標籤）上，整列長出一排彩色左邊條。
+    """
+    print("[test_row_shows_its_kind_with_a_colour_stripe]")
+    from src.ui_v2.pages.potion_page_v2 import _ROW_ACCENT
+
+    page = PotionPageV2(None, _FakeApp(_FakeConfigManager()))
+    page._loading = True
+    try:
+        for name in ("白色藥水", "藍色藥水", "蛋糕"):
+            page._potion_section.add_row({"name": name, "price": 1})
+    finally:
+        page._loading = False
+
+    for row, name in zip(page._potion_section._rows,
+                         ("白色藥水", "藍色藥水", "蛋糕")):
+        kind = potions.info(name)["kind"]
+        want = _ROW_ACCENT[kind]
+        qss = row.styleSheet()
+        check(f"{name}（{kind}）色條用 {want}",
+              f"border-left: 3px solid {want};" in qss, True)
+        check(f"{name} 色條限定在 potion_row",
+              "QFrame#potion_row {" in qss, True)
+    page.deleteLater()
+
+
+def test_picker_opens_without_a_kind_filter():
+    """挑選器自己就有三分類篩選，卡片不該再預先篩掉任何一類"""
+    print("[test_picker_opens_without_a_kind_filter]")
+    import src.ui_v2.pages.potion_page_v2 as mod
+
+    page = PotionPageV2(None, _FakeApp(_FakeConfigManager()))
+    seen = {}
+
+    class _StubDialog:
+        def __init__(self, parent, kind=None, prices=None, level=0,
+                     map_name=""):
+            seen["kind"] = kind
+            seen["called"] = True
+
+        def exec(self):
+            return 0                       # Rejected：不加任何列
+
+        def level(self):
+            return 0
+
+    original = mod.PotionPickerDialogV2
+    mod.PotionPickerDialogV2 = _StubDialog
+    try:
+        page._potion_section._on_open_picker()
+    finally:
+        mod.PotionPickerDialogV2 = original
+    check("有開挑選器", seen.get("called"), True)
+    check("沒有預先篩分類", seen.get("kind"), None)
     page.deleteLater()
 
 
@@ -446,7 +562,12 @@ def main():
     test_item_rows_grouped_by_category()
     test_mob_filter_and_price_memory()
     test_potion_rows_use_catalog_and_remember_price()
-    test_potion_section_opens_picker_with_its_kind()
+    test_one_card_holds_every_kind()
+    test_save_format_still_splits_by_kind()
+    test_unknown_name_is_not_dropped_on_save()
+    test_old_three_bucket_record_loads_onto_one_card()
+    test_row_shows_its_kind_with_a_colour_stripe()
+    test_picker_opens_without_a_kind_filter()
 
     print()
     if _failures:

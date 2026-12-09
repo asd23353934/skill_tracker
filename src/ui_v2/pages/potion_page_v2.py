@@ -11,7 +11,7 @@
     PotionPageV2(parent, app)
 
 讀取：
-    藥水目錄:       src.domain.potions（資料由 scripts/gen_potions.py 產生，167 款）
+    藥水目錄:       src.domain.potions（資料由 scripts/gen_potions.py 產生，47 款）
     地圖/怪物/掉落: src.domain.training_maps（資料由 scripts/gen_training_maps.py 產生）
     單價記憶:       app.config_manager.get_item_prices()
     autosave:      app.config_manager.load_potion_autosave()（由 PotionService 轉發）
@@ -21,8 +21,8 @@
 操作：
     [新增藥水/清除全部]   → 更新本地 state，觸發重算 + autosave
     [輸入欄變更]          → 即時重算右側摘要 + autosave (debounce 500ms)
-    [選擇藥水]            → PotionPickerDialogV2（預設篩成該分區的分類）→ 可複選，
-                              每款加一列，售價帶 potions 的資料
+    [選擇藥水]            → PotionPickerDialogV2（不預篩分類，對話框自己有三分類
+                              篩選）→ 可複選，每款加一列，售價帶 potions 的資料
     [選擇練等地圖]        → MapPickerDialogV2 → load_map(name)：建怪物勾選列並帶出掉落
     [怪物 chip 勾選]      → 只帶勾選怪物的掉落；已輸入的數量/單價依道具名保留
     [分類標題]            → 折疊/展開該類別（雜物 → 材料 → 母礦 → 卷軸）
@@ -278,10 +278,19 @@ class _PotionRowV2(QFrame):
         super().__init__()
         self._section = parent_section
         self._page = parent_page
+        # 左緣的分類色條：HP / MP / 複合三張卡合併後，這是列上唯一還看得出
+        # 分類的地方（accent 原本只餵給「沒有圖示時的備用水滴」，目錄裡的
+        # 藥水都有真圖，等於永遠不會顯示）。
+        #
+        # 色條**必須**用 objectName 限定。沒有限定的 `QFrame` 選擇器會一路
+        # 套到所有子 QFrame 上 —— 單價框、前/後框、消耗標籤全都會長出一條
+        # 彩色左邊條。底下那條通用規則維持不限定，子框仍靠它拿到底色與邊框。
+        self.setObjectName("potion_row")
         self.setStyleSheet(
             f"QFrame {{ background: {T.BG_INPUT};"
             f" border: 1px solid {T.BORDER};"
             f" border-radius: {T.R_MD}px; }}"
+            f"QFrame#potion_row {{ border-left: 3px solid {accent}; }}"
         )
 
         # 外層：內容欄（VBox）＋ 刪除鈕（右側、整列垂直置中）
@@ -432,22 +441,43 @@ class _PotionRowV2(QFrame):
 
 
 # ════════════════════════════════════════════════════════════
-# _PotionSectionV2 — HP / MP / 複合 區塊
+# _PotionSectionV2 — 藥水支出區塊
 # ════════════════════════════════════════════════════════════
 
+# 每款藥水依分類給色（列上的小圓點 / 數量底色）
+_ROW_ACCENT = {
+    potions.KIND_HP:   T.RED,
+    potions.KIND_MP:   T.CYAN,
+    potions.KIND_BOTH: T.PURPLE,
+}
+
+
+def _accent_for(name: str) -> str:
+    """這款藥水該用哪個強調色（查不到就用中性色）"""
+    info = potions.info(name)
+    return _ROW_ACCENT.get((info or {}).get("kind"), T.TEXT)
+
+
 class _PotionSectionV2(QFrame):
-    """一類藥水區塊：標題 + 合計 + 操作列 + 列容器
+    """藥水支出區塊：標題 + 合計 + 操作列 + 列容器
+
+    原本 HP / MP / 複合 各一張卡，但三張卡的內容只有標題不同 ——
+    每張就一個「選擇藥水 + 清除全部」，六顆鈕做同一件事，而且
+    **藥水挑選器本身就有三分類篩選**，卡片是在複製對話框已經處理掉的區分。
+    合併成一張後每列自己用分類色標示，分類資訊沒有遺失。
+
+    存檔格式仍是 hp_potions / mp_potions / combined_potions 三份清單
+    （舊檔要讀得進來），由頁面在 `_collect_form` 依每列藥水的分類分流、
+    `_restore_form` 串回一份。這一層只管「全部的列」。
 
     提供 add_row / remove_row / clear / get_rows_data 四個介面給頁面使用。
     所有 row 操作結束後都會觸發 `parent_page._on_input_changed`。
     """
 
-    def __init__(self, parent_page, potion_type: str,
-                 title: str, icon: str, accent: str):
+    def __init__(self, parent_page):
         super().__init__()
         self._page = parent_page
-        self._potion_type = potion_type
-        self._accent = accent
+        self._accent = T.RED          # 支出側主色（與「支出」欄標題一致）
         self._rows: list[_PotionRowV2] = []
 
         self._total_label = QLabel("0")
@@ -464,8 +494,8 @@ class _PotionSectionV2(QFrame):
 
         head = QHBoxLayout()
         head.setSpacing(T.S_SM)
-        head.addWidget(IconBadge(icon, accent, 28))
-        head.addWidget(T.make_label(title, T.FONT_CARD_TITLE))
+        head.addWidget(IconBadge("flask-conical", self._accent, 28))
+        head.addWidget(T.make_label("藥水", T.FONT_CARD_TITLE))
         head.addStretch()
         cap = QLabel("合計")
         cap.setStyleSheet(
@@ -473,7 +503,8 @@ class _PotionSectionV2(QFrame):
         )
         head.addWidget(cap)
         self._total_label.setStyleSheet(
-            f"color: {T.on_tint(accent)}; background: {T.alpha(accent, 38)};"
+            f"color: {T.on_tint(self._accent)};"
+            f" background: {T.alpha(self._accent, 38)};"
             f" border-radius: {T.R_SM}px;"
             f" padding: 2px 10px; font-size: 12px; font-weight: 700;"
         )
@@ -500,15 +531,8 @@ class _PotionSectionV2(QFrame):
         self._rows_layout.setSpacing(T.S_XS)
         outer.addWidget(self._rows_container)
 
-    # 頁面的分區代號 → 藥水資料的分類代號
-    _KIND_BY_TYPE = {
-        "hp": potions.KIND_HP,
-        "mp": potions.KIND_MP,
-        "combined": potions.KIND_BOTH,
-    }
-
     def _on_open_picker(self):
-        """開藥水挑選器（預設篩成本分區的分類），把勾選的都加成列
+        """開藥水挑選器（不預先篩分類），把勾選的都加成列
 
         售價優先用使用者記住的 —— 資料檔的多半是估算值，他自己填過的才是真的。
         同時把收入側選的地圖／記住的等級帶進去，挑選器才知道該濾掉哪些
@@ -516,7 +540,7 @@ class _PotionSectionV2(QFrame):
         """
         remembered = self._remembered_prices()
         dlg = PotionPickerDialogV2(
-            self._page, kind=self._KIND_BY_TYPE.get(self._potion_type),
+            self._page, kind=None,
             prices=remembered, level=self._gate_level(),
             map_name=self._gate_map())
         accepted = dlg.exec() == QDialog.DialogCode.Accepted
@@ -576,7 +600,9 @@ class _PotionSectionV2(QFrame):
 
     # ── 對外 API ──
     def add_row(self, data: dict):
-        row = _PotionRowV2(self, self._page, self._accent, data or {})
+        data = data or {}
+        row = _PotionRowV2(self, self._page,
+                           _accent_for(data.get("name", "")), data)
         self._rows_layout.addWidget(row)
         self._rows.append(row)
         self._page._on_input_changed()
@@ -1211,13 +1237,6 @@ class PotionPageV2(QWidget):
     # 摘要面板的數值鍵（對應 PotionService.calc_summary 回傳；收支，不含經驗/速率）
     _SUMMARY_KEYS = ("income", "expense", "net")
 
-    # 藥水區塊定義：(potion_type, 標題, icon, accent)
-    _SECTIONS = (
-        ("hp",       "HP 藥水",  "heart",         T.RED),
-        ("mp",       "MP 藥水",  "droplet",       T.CYAN),
-        ("combined", "複合藥水", "flask-conical", T.PURPLE),
-    )
-
     def __init__(self, parent=None, app=None):
         super().__init__(parent)
         self.app = app
@@ -1234,7 +1253,7 @@ class PotionPageV2(QWidget):
         self._autosave_timer.timeout.connect(self._do_autosave)
 
         # 延後綁定的 widget refs（由 _build 填入）
-        self._sections: dict[str, _PotionSectionV2] = {}
+        self._potion_section = None        # _PotionSectionV2（支出：藥水）
         self._item_section = None          # _ItemSectionV2（收入：物品取得）
         self._summary_labels: dict[str, QLabel] = {}
         self._diff_labels: list[tuple[QLineEdit, QLineEdit, QLabel]] = []
@@ -1315,13 +1334,10 @@ class PotionPageV2(QWidget):
         return col
 
     def _build_expense_column(self) -> QWidget:
-        """左欄：支出（HP / MP / 複合藥水，初始為空）"""
-        secs = []
-        for potion_type, title, icon, accent in self._SECTIONS:
-            sec = _PotionSectionV2(self, potion_type, title, icon, accent)
-            self._sections[potion_type] = sec
-            secs.append(sec)
-        return self._build_column("支出", "trending-down", T.RED, secs)
+        """左欄：支出（單一藥水卡，初始為空）"""
+        self._potion_section = _PotionSectionV2(self)
+        return self._build_column("支出", "trending-down", T.RED,
+                                  [self._potion_section])
 
     def _build_income_column(self) -> QWidget:
         """右欄：收入（撿取楓幣 / 商店收益 / 物品取得）"""
@@ -1468,16 +1484,32 @@ class PotionPageV2(QWidget):
     # ════════════════════════════════════════════════════════
     def _collect_form(self) -> dict:
         """UI → PotionFormData（供 Service 計算與序列化）"""
+        by_kind = self._potions_by_kind()
         return {
-            "hp_potions":       self._sections["hp"].get_rows_data(),
-            "mp_potions":       self._sections["mp"].get_rows_data(),
-            "combined_potions": self._sections["combined"].get_rows_data(),
+            "hp_potions":       by_kind[potions.KIND_HP],
+            "mp_potions":       by_kind[potions.KIND_MP],
+            "combined_potions": by_kind[potions.KIND_BOTH],
             "mesos_start": _parse_int(self._mesos_start_input.text()),
             "mesos_end":   _parse_int(self._mesos_end_input.text()),
             "shop_before": _parse_int(self._shop_before_input.text()),
             "shop_after":  _parse_int(self._shop_after_input.text()),
             "item_rows":        self._item_section.get_rows_data(),
         }
+
+    def _potions_by_kind(self) -> dict:
+        """把單一藥水卡上的列，依每款藥水的分類分流成三份
+
+        存檔格式從三張卡的時代就是 hp / mp / combined 三份清單，合併成一張卡
+        之後仍照原樣存 —— 舊存檔才讀得回來，`PotionService` 也不用動。
+        查不到分類的（使用者手改過名稱、或資料檔刪過的品項）歸到 HP，
+        寧可分錯也不要在存檔時整列消失。
+        """
+        out = {potions.KIND_HP: [], potions.KIND_MP: [], potions.KIND_BOTH: []}
+        for row in self._potion_section.get_rows_data():
+            info = potions.info(row.get("name", ""))
+            kind = (info or {}).get("kind")
+            out.get(kind, out[potions.KIND_HP]).append(row)
+        return out
 
     def _on_input_changed(self, *_):
         """所有輸入變更的單一匯流入口"""
@@ -1505,8 +1537,7 @@ class PotionPageV2(QWidget):
                 lbl.setText(_fmt_signed(value))
 
         # 各區塊合計 + 每列衍生值（藥水支出 + 物品收入）
-        for sec in self._sections.values():
-            sec.refresh_subtotal()
+        self._potion_section.refresh_subtotal()
         self._item_section.refresh_subtotal()
 
         # 楓幣 / 商店 前後差（收入貢獻＝max(0, 後−前)，不顯示負值）
@@ -1548,11 +1579,10 @@ class PotionPageV2(QWidget):
 
     def _restore_form(self, data: dict):
         """把 dict（autosave 原檔或 deserialize 結果）逐欄填入 UI"""
+        self._potion_section.clear()
         for potion_type in ("hp", "mp", "combined"):
-            sec = self._sections[potion_type]
-            sec.clear()
             for row_data in (data.get(f"{potion_type}_potions") or []):
-                sec.add_row(row_data)
+                self._potion_section.add_row(row_data)
 
         def _set(edit: QLineEdit, value):
             edit.setText("" if value in (None, 0, "", "0") else str(value))
@@ -1637,8 +1667,7 @@ class PotionPageV2(QWidget):
         self._recalc_all()
 
     def _clear_all_inputs(self):
-        for sec in self._sections.values():
-            sec.clear()
+        self._potion_section.clear()
         self._item_section.clear()
         for edit in (self._mesos_start_input, self._mesos_end_input,
                      self._shop_before_input, self._shop_after_input):

@@ -110,7 +110,12 @@ src/ui_v2/               # V2 UI（正式 UI）
     skill_page_v2.py / skill_column_v2.py / skill_card_v2.py   # 卡片把手 / 分組標題可拖曳排序（同分組內）
     potion_page_v2.py         # 練功收支（支出藥水／收入物品）；物品列依類別分區可折疊、
                               #   每列 tooltip 標「哪隻怪掉的」、怪物 chip 可勾選篩掉落、
-                              #   單價改過即記住（config_user.json 的 item_prices）
+                              #   單價改過即記住（config_user.json 的 item_prices）；
+                              #   支出側是**單一藥水卡**（HP／MP／複合三張已合併 ——
+                              #   挑選器本身就有分類篩選，三張卡只是重複它），
+                              #   每列用分類色標示；存檔仍是 hp/mp/combined 三份清單，
+                              #   由 _collect_form 依分類分流、_restore_form 串回一份，
+                              #   舊存檔照樣讀得回來
     exp_calculator_page_v2.py # 經驗值計算器（升級時間估算；純邏輯走 exp_service）
     command_page_v2.py        # 指令快速複製（資料驅動 _GROUPS；需名稱者以名稱 chips 增刪改；
                                #   頁首搜尋框即時過濾（指令／說明／分組／已記住的名稱）；
