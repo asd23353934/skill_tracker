@@ -62,7 +62,7 @@ class PotionService:
     """
 
     # 早期人工維護的 20 款藥水目錄。收支頁的藥水挑選器已改用 `domain.potions`
-    # （167 款、含圖示與 CP 值，由 scripts/gen_potions.py 產生），這份只留給
+    # （47 款、含圖示與 CP 值，由 scripts/gen_potions.py 產生），這份只留給
     # 既有紀錄與 verify_potion_service.py，不再是 UI 的資料來源。
     DEFAULTS: Mapping[str, tuple[dict, ...]] = MappingProxyType({
         "hp": (
