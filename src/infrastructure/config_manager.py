@@ -78,6 +78,8 @@ class ConfigManager:
         "last_seen_version":    "",                    # 看過「這次更新」的版本；"" = 全新安裝
         "skill_voice_texts":       {},                 # 技能自訂語音（完成）：skill_id → 文字
         "skill_alert_voice_texts": {},                 # 技能自訂語音（提前提示）：skill_id → 文字
+        "item_prices":          {},                    # 收支頁單價記憶：item_id → 單價
+        "training_level":       0,                     # 藥水挑選器的練功等級門檻（0 = 未設定）
         "current_profile":      "預設配置",
     }
 
@@ -428,6 +430,84 @@ class ConfigManager:
             texts.pop(skill_id, None)
         self.set_settings(self._voice_texts_key(alert), texts)
         self.save()
+
+    # ── 練功等級（settings.training_level）────────────────────
+
+    def get_training_level(self) -> int:
+        """藥水挑選器用的練功等級；未設定或不合法回 0
+
+        用途是濾掉回復量太小、該等級根本用不上的藥水。0 表示沒設定過，
+        呼叫端自行決定預設值。
+        """
+        try:
+            level = int(self.get_settings('training_level') or 0)
+        except (TypeError, ValueError):
+            return 0
+        return level if 1 <= level <= 200 else 0
+
+    def set_training_level(self, level) -> bool:
+        """記住練功等級；超出 1–200 視為清除。有變更才寫檔並回 True"""
+        try:
+            value = int(level)
+        except (TypeError, ValueError):
+            return False
+        if not 1 <= value <= 200:
+            value = 0
+        if self.get_training_level() == value:
+            return False
+        self.set_settings('training_level', value)
+        self.save()
+        return True
+
+    # ── 收支頁單價記憶（settings.item_prices）─────────────────
+
+    def get_item_prices(self) -> dict[int, int]:
+        """道具單價記憶 { item_id: 單價 }（全域、跨配置共用）
+
+        選地圖帶出掉落時用來回填單價 —— 使用者改過一次就不用每次重打。
+        市場價只有使用者自己知道（Artale 拍賣關閉後沒有可抓的行情），所以這份
+        記憶會蓋過道具自帶的 NPC 收購價（NPC 價是遊戲定值，卷軸一律 1 元）。
+
+        JSON 的鍵一律是字串，這裡轉回 int；轉不動或非正數的項目一律丟棄。
+        """
+        raw = self.get_settings('item_prices')
+        if not isinstance(raw, dict):
+            return {}
+        out: dict[int, int] = {}
+        for key, value in raw.items():
+            try:
+                item_id, price = int(key), int(value)
+            except (TypeError, ValueError):
+                continue
+            if item_id > 0 and price > 0:
+                out[item_id] = price
+        return out
+
+    def set_item_price(self, item_id, price) -> bool:
+        """記住某道具的單價；price <= 0 ＝ 清掉該筆記憶
+
+        Returns:
+            True 表示有寫入變更（值有變），False 表示 item_id 不合法或值沒變
+        """
+        try:
+            item_id, price = int(item_id), int(price)
+        except (TypeError, ValueError):
+            return False
+        if item_id <= 0:
+            return False
+        prices = self.get_item_prices()
+        if price > 0:
+            if prices.get(item_id) == price:
+                return False
+            prices[item_id] = price
+        else:
+            if item_id not in prices:
+                return False
+            prices.pop(item_id)
+        # 寫回時鍵轉字串，避免 json.dump 自己轉而與讀取端的假設脫鉤
+        self.set_settings('item_prices', {str(k): v for k, v in prices.items()})
+        self.save()
+        return True
 
     # ── 複製訊息頁（settings.messages）────────────────────────
 

@@ -11,7 +11,9 @@
     PotionPageV2(parent, app)
 
 讀取：
-    預設藥水目錄:   PotionService.DEFAULTS
+    藥水目錄:       src.domain.potions（資料由 scripts/gen_potions.py 產生，167 款）
+    地圖/怪物/掉落: src.domain.training_maps（資料由 scripts/gen_training_maps.py 產生）
+    單價記憶:       app.config_manager.get_item_prices()
     autosave:      app.config_manager.load_potion_autosave()（由 PotionService 轉發）
     紀錄列表:       app.config_manager.list_potion_saves()
     單筆紀錄:       app.config_manager.load_potion_record(name)
@@ -19,6 +21,11 @@
 操作：
     [新增藥水/清除全部]   → 更新本地 state，觸發重算 + autosave
     [輸入欄變更]          → 即時重算右側摘要 + autosave (debounce 500ms)
+    [選擇藥水]            → PotionPickerDialogV2（預設篩成該分區的分類）→ 可複選，
+                              每款加一列，售價帶 potions 的資料
+    [選擇練等地圖]        → MapPickerDialogV2 → load_map(name)：建怪物勾選列並帶出掉落
+    [怪物 chip 勾選]      → 只帶勾選怪物的掉落；已輸入的數量/單價依道具名保留
+    [分類標題]            → 折疊/展開該類別（雜物 → 材料 → 母礦 → 卷軸）
     [清除]                → 清空所有輸入，保留 autosave
     [全部重置]            → 清空所有輸入 + 計時 + 刪除 autosave
     [載入紀錄]            → PotionLoadDialogV2 → load_potion_record
@@ -27,51 +34,37 @@
 
 寫回：
     所有變更寫入 autosave（potion_autosave.json，與 V1 共用，最後寫入者勝）；
-    具名儲存才寫紀錄檔
+    具名儲存才寫紀錄檔；
+    單價改完（editingFinished）寫 config_user.json 的 item_prices（全域、跨配置）
+
+已知限制：
+    選到哪張地圖、勾了哪些怪不進 autosave（PotionFormData 沒有這兩個欄位）。
+    還原時列會回來並照類別分區，但怪物勾選列是空的，要重選地圖才會出現。
 """
 
-import os
+import logging
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QFrame, QLabel, QPushButton,
     QScrollArea, QLineEdit, QMessageBox, QDialog, QComboBox,
 )
 from PySide6.QtCore import Qt, QSize, QTimer
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QIcon
 
 from src.domain.potion_service import PotionService
-from src.domain import training_maps
-from src.infrastructure.helpers import resource_path
+from src.domain import potions, training_maps
 from src.ui_v2.theme_v2 import V2Theme as T
-from src.ui_v2.components import IconBadge, icon_button
-from src.ui_v2.lucide import lucide_icon
-from src.ui_v2.dialogs import PotionSaveDialogV2, PotionLoadDialogV2
+from src.ui_v2.components import IconBadge, icon_button, clear_layout_widgets
+from src.ui_v2.drop_icons import item_icon, mob_icon, potion_icon
+from src.ui_v2.flow_layout import FlowLayout
+from src.ui_v2.lucide import lucide_icon, lucide_pixmap
+from src.ui_v2.dialogs import (
+    PotionSaveDialogV2, PotionLoadDialogV2, MapPickerDialogV2,
+    PotionPickerDialogV2,
+)
+from src.ui_v2.dialogs.potion_picker_dialog_v2 import DEFAULT_LEVEL
 
-# 道具圖示快取（item_id → 縮放後 QPixmap）；打包於 images/item_icons/<id>.png
-_ITEM_ICON_DIR = resource_path(os.path.join("images", "item_icons"))
-_item_icon_cache: dict[tuple, QPixmap] = {}
-
-
-def _item_icon(item_id, size: int = 26):
-    """載入道具圖示 QPixmap（依 maplestory.io item_id）；無對應檔回 None。"""
-    try:
-        item_id = int(item_id)
-    except (TypeError, ValueError):
-        return None
-    if item_id <= 0:
-        return None
-    key = (item_id, size)
-    if key in _item_icon_cache:
-        return _item_icon_cache[key]
-    path = os.path.join(_ITEM_ICON_DIR, f"{item_id}.png")
-    pix = QPixmap(path) if os.path.exists(path) else QPixmap()
-    if pix.isNull():
-        _item_icon_cache[key] = None
-        return None
-    pix = pix.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio,
-                     Qt.TransformationMode.SmoothTransformation)
-    _item_icon_cache[key] = pix
-    return pix
+logger = logging.getLogger(__name__)
 
 
 # ════════════════════════════════════════════════════════════
@@ -301,7 +294,19 @@ class _PotionRowV2(QFrame):
         # 上排：名稱 / 單價 / 水錢
         top = QHBoxLayout()
         top.setSpacing(T.S_XS)
-        top.addWidget(IconBadge("droplet", accent, 26))
+        # 有真的藥水圖就用，沒有才退回水滴圖示
+        info = potions.info(str(data.get("name", "")))
+        self.potion_id = info["id"] if info else 0
+        pix = potion_icon(self.potion_id, 24) if self.potion_id else None
+        if pix is not None:
+            badge = QLabel()
+            badge.setFixedSize(26, 26)
+            badge.setPixmap(pix)
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            badge.setStyleSheet("background: transparent; border: none;")
+            top.addWidget(badge)
+        else:
+            top.addWidget(IconBadge("droplet", accent, 26))
         self.name_edit = _input(str(data.get("name", "")), w=120,
                                 align_right=False, color=T.TEXT_HI)
         self.name_edit.setReadOnly(True)
@@ -350,7 +355,39 @@ class _PotionRowV2(QFrame):
 
         self.name_edit.textChanged.connect(self._page._on_input_changed)
         self.price_edit.textChanged.connect(self._page._on_input_changed)
+        # 售價來自遊戲資料（WZ 價 ×2），但使用者改完一樣記住 ——
+        # 跟掉落道具共用 config_user.json 的 item_prices
+        self.price_edit.editingFinished.connect(self._remember_price)
+        self._apply_price_tooltip()
         self.refresh_derived()
+
+    def _remember_price(self):
+        """把使用者改過的售價寫回記憶（與掉落道具同一份 item_prices）"""
+        if not self.potion_id:
+            return
+        cm = getattr(getattr(self._page, "app", None), "config_manager", None)
+        setter = getattr(cm, "set_item_price", None)
+        if setter is None:
+            return
+        try:
+            setter(self.potion_id, _parse_int(self.price_edit.text()))
+        except Exception:
+            logger.exception("記住藥水售價失敗: id=%s", self.potion_id)
+
+    def _apply_price_tooltip(self):
+        """說明這個售價哪裡來的，對不上時使用者才知道要不要改"""
+        name = self.name_edit.text().strip()
+        if not potions.exists(name):
+            return
+        info = potions.info(name)
+        if info["market"]:
+            hint = "NPC 不販售，此價取自玩家市場，可能已過時"
+        else:
+            hint = ("藥水店售價（取最便宜那間店）"
+                    "\n遊戲裡看到的若不同就改掉，之後會自動帶入")
+        if info["note"]:
+            hint += "\n" + info["note"]
+        self.price_edit.setToolTip(hint)
 
     def _caption(self, text: str) -> QLabel:
         lbl = QLabel(text)
@@ -443,18 +480,12 @@ class _PotionSectionV2(QFrame):
         head.addWidget(self._total_label)
         outer.addLayout(head)
 
-        # 操作列：藥水下拉（選即新增）+ 清除全部
+        # 操作列：開藥水挑選器 + 清除全部
         ops = QHBoxLayout()
         ops.setSpacing(T.S_SM)
-        self._add_combo = QComboBox()
-        self._add_combo.setFixedHeight(28)
-        self._add_combo.setMinimumWidth(160)
-        self._add_combo.setStyleSheet(
-            T.combo_qss(bg=T.BG_INPUT, border=T.BORDER, padding="0 8px")
-        )
-        self._refresh_add_combo()
-        self._add_combo.currentIndexChanged.connect(self._on_pick_add)
-        ops.addWidget(self._add_combo)
+        pick_btn = _text_btn("選擇藥水", "flask-conical", "primary")
+        pick_btn.clicked.connect(self._on_open_picker)
+        ops.addWidget(pick_btn)
         clear_btn = _text_btn("清除全部", "trash-2", "danger")
         clear_btn.clicked.connect(self.clear)
         ops.addWidget(clear_btn)
@@ -469,27 +500,79 @@ class _PotionSectionV2(QFrame):
         self._rows_layout.setSpacing(T.S_XS)
         outer.addWidget(self._rows_container)
 
-    def _refresh_add_combo(self):
-        """填入該分類所有 PotionService.DEFAULTS（已加入的也保留，可重複加）"""
-        combo = self._add_combo
-        combo.blockSignals(True)
-        combo.clear()
-        combo.addItem("＋ 新增藥水…", None)
-        for entry in PotionService.DEFAULTS.get(self._potion_type, []):
-            combo.addItem(entry["name"], entry)
-        combo.setCurrentIndex(0)
-        combo.blockSignals(False)
+    # 頁面的分區代號 → 藥水資料的分類代號
+    _KIND_BY_TYPE = {
+        "hp": potions.KIND_HP,
+        "mp": potions.KIND_MP,
+        "combined": potions.KIND_BOTH,
+    }
 
-    def _on_pick_add(self, idx: int):
-        if idx <= 0:
+    def _on_open_picker(self):
+        """開藥水挑選器（預設篩成本分區的分類），把勾選的都加成列
+
+        售價優先用使用者記住的 —— 資料檔的多半是估算值，他自己填過的才是真的。
+        同時把收入側選的地圖／記住的等級帶進去，挑選器才知道該濾掉哪些
+        回復量太小、在那個場合根本用不上的藥水。
+        """
+        remembered = self._remembered_prices()
+        dlg = PotionPickerDialogV2(
+            self._page, kind=self._KIND_BY_TYPE.get(self._potion_type),
+            prices=remembered, level=self._gate_level(),
+            map_name=self._gate_map())
+        accepted = dlg.exec() == QDialog.DialogCode.Accepted
+        self._remember_level(dlg.level())
+        if not accepted:
             return
-        entry = self._add_combo.itemData(idx)
-        if entry:
-            self.add_row({"name": entry["name"], "price": entry["price"]})
-        # 重置回 placeholder 並避免立即 re-fire
-        self._add_combo.blockSignals(True)
-        self._add_combo.setCurrentIndex(0)
-        self._add_combo.blockSignals(False)
+        for name in dlg.selected_names():
+            price = remembered.get(name) or potions.price_of(name)
+            self.add_row({"name": name, "price": price})
+
+    def _gate_map(self) -> str:
+        """收入側選定的練功地圖；沒選回空字串"""
+        section = getattr(self._page, "_item_section", None)
+        return getattr(section, "_map_name", "") or ""
+
+    def _gate_level(self) -> int:
+        """記住的練功等級；沒記過回挑選器的預設值"""
+        cm = getattr(getattr(self._page, "app", None), "config_manager", None)
+        getter = getattr(cm, "get_training_level", None)
+        if getter is None:
+            return DEFAULT_LEVEL
+        try:
+            return getter() or DEFAULT_LEVEL
+        except Exception:
+            logger.exception("讀取練功等級失敗")
+            return DEFAULT_LEVEL
+
+    def _remember_level(self, level: int):
+        """記住使用者在挑選器裡設的等級（下次開就是這個）"""
+        cm = getattr(getattr(self._page, "app", None), "config_manager", None)
+        setter = getattr(cm, "set_training_level", None)
+        if setter is None:
+            return
+        try:
+            setter(level)
+        except Exception:
+            logger.exception("寫入練功等級失敗")
+
+    def _remembered_prices(self) -> dict[str, int]:
+        """{藥水名: 使用者記住的售價}；取不到就空的"""
+        cm = getattr(getattr(self._page, "app", None), "config_manager", None)
+        getter = getattr(cm, "get_item_prices", None)
+        if getter is None:
+            return {}
+        try:
+            by_id = getter() or {}
+        except Exception:
+            logger.exception("讀取藥水售價記憶失敗")
+            return {}
+        out = {}
+        for name in potions.names():
+            info = potions.info(name)
+            price = by_id.get(info["id"]) if info else None
+            if price:
+                out[name] = price
+        return out
 
     # ── 對外 API ──
     def add_row(self, data: dict):
@@ -529,11 +612,51 @@ class _PotionSectionV2(QFrame):
 # _ItemRowV2 / _ItemSectionV2 — 物品取得（收入側）
 # ════════════════════════════════════════════════════════════
 
+class _MobChip(QPushButton):
+    """怪物勾選 chip：圖示 + 名稱 + 等級。
+
+    取消勾選就不帶這隻的掉落 —— 一張圖常有 30 多種掉落，但實際只撿幾隻怪的東西，
+    用這排 chip 把列數壓到真正會用到的範圍。
+    """
+
+    def __init__(self, mob: dict, on_toggle):
+        super().__init__()
+        self.mob_name = mob["name"]
+        self.setCheckable(True)
+        self.setChecked(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedHeight(30)
+        self.setText(f"{mob['name']}  Lv{mob['level']}")
+        self.setToolTip(
+            f"{mob['name']}｜Lv{mob['level']}｜每隻 {mob['exp']:,} 經驗\n"
+            f"取消勾選就不帶這隻的掉落"
+        )
+        pix = mob_icon(mob["icon"], 22)
+        self.setIcon(QIcon(pix) if pix is not None
+                     else lucide_icon("skull", T.TEXT_DIM, 16))
+        self.setIconSize(QSize(22, 22))
+        self.setStyleSheet(
+            f"QPushButton {{ background: {T.BG_INPUT}; color: {T.TEXT_DIM};"
+            f" border: 1px solid {T.BORDER}; border-radius: {T.R_SM}px;"
+            f" padding: 0 10px 0 6px; font-size: 11px; text-align: left; }}"
+            f"QPushButton:hover {{ border-color: {T.BORDER_HOVER}; }}"
+            f"QPushButton:checked {{ color: {T.TEXT_HI};"
+            f" background: {T.alpha(T.ORANGE, 30)}; border-color: {T.ORANGE}; }}"
+        )
+        self.toggled.connect(lambda _checked: on_toggle())
+
+
 class _ItemRowV2(QFrame):
     """單列物品取得：上排 名稱 / 單價 / 收入 / 刪除；下排 數量（組數輸入器）。
 
-    收入 ＝ 數量 × 單價。物品堆疊組大小預設 9900（卷軸等可下拉選 3000）。
+    收入 ＝ 數量 × 單價。組大小由道具類別決定（卷軸 3000、其餘 9900，
+    見 training_maps.stack_size_of）；手動新增的列預設 9900。兩者都可下拉改，
+    改過的值在切換怪物勾選重建時會保留。
     透過 `parent_page._on_input_changed` 接收輸入變動；刪除呼叫 `parent_section.remove_row(self)`。
+
+    `source` 區分這列的來源：
+      "map"    由選地圖帶出 —— 切換怪物勾選時會被重建
+      "manual" 使用者自己加的 / 從 autosave 還原的 —— 永不被重建掃掉
     """
 
     def __init__(self, parent_section, parent_page, data: dict):
@@ -541,6 +664,10 @@ class _ItemRowV2(QFrame):
         self._section = parent_section
         self._page = parent_page
         self._item_id = data.get("item_id", 0)
+        self.source = data.get("source", "manual")
+        self.item_name = str(data.get("name", ""))
+        self.category = data.get("category") or training_maps.category_of(self.item_name)
+        self.mobs: list[str] = list(data.get("mobs") or [])
         self.setStyleSheet(
             f"QFrame {{ background: {T.BG_INPUT};"
             f" border: 1px solid {T.BORDER};"
@@ -557,14 +684,17 @@ class _ItemRowV2(QFrame):
         # 上排：道具圖示 / 名稱（伸展填滿）/ 單價 / 收入
         top = QHBoxLayout()
         top.setSpacing(T.S_XS)
-        top.addWidget(self._make_icon(self._item_id))
-        self.name_edit = _input(str(data.get("name", "")), w=150,
+        self._icon_widget = self._make_icon(self._item_id)
+        top.addWidget(self._icon_widget)
+        self.name_edit = _input(self.item_name, w=150,
                                 align_right=False, color=T.TEXT_HI)
         self.name_edit.setMinimumWidth(140)
         self.name_edit.setMaximumWidth(16777215)   # 解除固定寬，讓名稱欄隨欄寬伸展
         top.addWidget(self.name_edit, 1)
         top.addWidget(self._caption("單價"))
         self.price_edit = _input(self._init_int(data.get("unit_price")), w=80)
+        self.price_edit.setToolTip(
+            "改過的單價會記住（全域、跨配置），下次選到同一樣道具自動帶入")
         top.addWidget(self.price_edit)
         self._value_metric = _readonly_metric("0", color=T.GREEN, w=96)
         top.addWidget(self._value_metric)
@@ -586,9 +716,45 @@ class _ItemRowV2(QFrame):
         del_btn.clicked.connect(lambda: self._section.remove_row(self))
         root.addWidget(del_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
+        self._apply_source_tooltip()
+        # 改過名字就不再算「地圖帶出的列」—— 重建是以道具名為鍵配對的，名字一改就
+        # 對不回來，會在下次切換怪物勾選時被靜默換掉。改名＝使用者要自己的內容，
+        # 收歸 manual 讓重建完全不碰它。textEdited 只在使用者實際輸入時發，
+        # 程式用 setText 帶入初值不會誤觸。
+        self.name_edit.textEdited.connect(self._on_name_edited)
         self.name_edit.textChanged.connect(self._page._on_input_changed)
         self.price_edit.textChanged.connect(self._page._on_input_changed)
+        # 記憶單價在「輸入結束」才寫（每個字都寫檔太吵）
+        self.price_edit.editingFinished.connect(
+            lambda: self._section.remember_price(self))
         self.refresh_derived()
+
+    def _on_name_edited(self, text: str):
+        self.source = "manual"
+        self.item_name = text.strip()
+
+    def _apply_source_tooltip(self):
+        """把「哪隻怪掉的」掛在圖示與名稱上，單價來源掛在單價欄
+
+        列已經很滿，不再多塞一行文字。單價那欄尤其需要說明：卷軸的 NPC 收購價
+        一律是 1，不講的話看起來像壞掉。
+        """
+        if self.mobs:
+            text = "掉落來源：" + "、".join(self.mobs)
+            self._icon_widget.setToolTip(text)
+            self.name_edit.setToolTip(text)
+
+        if self.source != "map" or not self.item_name:
+            return
+        npc = training_maps.npc_price_of(self.item_name)
+        if npc:
+            hint = f"NPC 收購價 {npc:,}（遊戲定值）"
+            if npc == 1:
+                hint += "\nNPC 幾乎不收，實際價值看玩家市場"
+        else:
+            hint = "查無 NPC 收購價"
+        self.price_edit.setToolTip(
+            hint + "\n改成你自己的價，下次會自動帶入")
 
     def _caption(self, text: str) -> QLabel:
         lbl = QLabel(text)
@@ -600,7 +766,7 @@ class _ItemRowV2(QFrame):
     @staticmethod
     def _make_icon(item_id) -> QWidget:
         """道具圖示：有對應 PNG 則顯示，否則 fallback 綠色 package 徽章"""
-        pix = _item_icon(item_id, 26)
+        pix = item_icon(item_id, 26)
         if pix is None:
             return IconBadge("package", T.GREEN, 28)
         lbl = QLabel()
@@ -631,23 +797,140 @@ class _ItemRowV2(QFrame):
             "value":      qty * price,
         }
 
-    def refresh_derived(self):
-        """更新該列收入顯示（由 section 在重算時呼叫）"""
-        self._value_metric.setText(_fmt(self.get_data()["value"]))
+    def refresh_derived(self, data: dict = None):
+        """更新該列收入顯示（由 section 在重算時呼叫）
+
+        Args:
+            data: 已經算好的 get_data() 結果。重算會跑在每一次按鍵上，section
+                  那邊本來就要收集一次全部列的資料，傳進來可省掉逐列再算一次。
+        """
+        value = (data if data is not None else self.get_data())["value"]
+        self._value_metric.setText(_fmt(value))
+
+
+class _ClickableFrame(QFrame):
+    """整片可點的 QFrame（分類分區的折疊標題列用）"""
+
+    def __init__(self, on_click):
+        super().__init__()
+        self._on_click = on_click
+
+    def mousePressEvent(self, e):  # noqa: N802
+        self._on_click()
+        super().mousePressEvent(e)
+
+
+class _CategoryGroupV2(QFrame):
+    """道具分類分區：可折疊標題（類別 + 件數 + 小計）+ 列容器
+
+    來源資料沒有掉落率，分類順序（雜物 → 材料 → 母礦 → 卷軸）就是常見→稀有的代理，
+    折疊起來能把一張圖 30 多列收成幾行標題。
+    """
+
+    def __init__(self, category: str, accent: str, on_toggle):
+        super().__init__()
+        self.category = category
+        self._accent = accent
+        self._collapsed = False
+        self._on_toggle = on_toggle
+        self.setStyleSheet("QFrame { background: transparent; border: none; }")
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(T.S_XS)
+
+        self._header = _ClickableFrame(self._toggle_collapsed)
+        self._header.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._header.setFixedHeight(26)
+        self._header.setStyleSheet(
+            f"QFrame {{ background: {T.BG_ELEVATED}; border: none;"
+            f" border-radius: {T.R_SM}px; }}"
+            f"QFrame:hover {{ background: {T.BG_HOVER}; }}"
+        )
+        head = QHBoxLayout(self._header)
+        head.setContentsMargins(T.S_SM, 0, T.S_SM, 0)
+        head.setSpacing(T.S_XS)
+
+        self._arrow = QLabel()
+        self._arrow.setFixedSize(12, 12)
+        self._arrow.setStyleSheet("background: transparent;")
+        head.addWidget(self._arrow)
+
+        title = QLabel(category)
+        title.setStyleSheet(
+            f"color: {accent}; background: transparent;"
+            f" font-size: 11px; font-weight: 700;"
+        )
+        head.addWidget(title)
+
+        self._count_label = QLabel("")
+        self._count_label.setStyleSheet(
+            f"color: {T.TEXT_DIM}; background: transparent; font-size: 10px;")
+        head.addWidget(self._count_label)
+        head.addStretch()
+
+        self._subtotal_label = QLabel("0")
+        self._subtotal_label.setStyleSheet(
+            f"color: {T.GREEN}; background: transparent;"
+            f" font-size: 11px; font-weight: 700;"
+        )
+        head.addWidget(self._subtotal_label)
+        root.addWidget(self._header)
+
+        self.rows_host = QWidget()
+        self.rows_host.setStyleSheet("background: transparent;")
+        self.rows_layout = QVBoxLayout(self.rows_host)
+        self.rows_layout.setContentsMargins(0, 0, 0, 0)
+        self.rows_layout.setSpacing(T.S_XS)
+        root.addWidget(self.rows_host)
+
+        self._refresh_arrow()
+
+    def _toggle_collapsed(self):
+        self._collapsed = not self._collapsed
+        self.rows_host.setVisible(not self._collapsed)
+        self._refresh_arrow()
+        if self._on_toggle is not None:
+            self._on_toggle()
+
+    def is_collapsed(self) -> bool:
+        return self._collapsed
+
+    def _refresh_arrow(self):
+        icon = "chevron-right" if self._collapsed else "chevron-down"
+        self._arrow.setPixmap(lucide_pixmap(icon, T.TEXT_DIM, 12))
+
+    def set_summary(self, count: int, subtotal: int):
+        self._count_label.setText(f"{count} 項")
+        self._subtotal_label.setText(_fmt(subtotal))
 
 
 class _ItemSectionV2(QFrame):
-    """物品取得收入區：標題 + 合計 + 操作列（選地圖 / 新增道具 / 清除全部）+ 列容器
+    """物品取得收入區：標題 + 合計 + 操作列（選地圖 / 新增道具 / 清除全部）
+    + 怪物勾選列 + 依類別分區的列容器
 
     對外 API（add_row / remove_row / clear / get_rows_data / refresh_subtotal）與
     `_PotionSectionV2` 同形，供頁面資料流統一處理。
     """
+
+    # 類別 → 強調色（與 V2 配色語意對齊：母礦偏強度、卷軸是主色）
+    _CATEGORY_ACCENT = {
+        "雜物": T.BLUE,
+        "材料": T.CYAN,
+        "母礦": T.PURPLE,
+        "卷軸": T.ORANGE,
+    }
 
     def __init__(self, parent_page):
         super().__init__()
         self._page = parent_page
         self._rows: list[_ItemRowV2] = []
         self._total_label = QLabel("0")
+        self._map_name: str = ""
+        self._mob_states: dict[str, bool] = {}
+        self._groups: dict[str, _CategoryGroupV2] = {}
+        self._chips: list[_MobChip] = []
+        self._suspend_rebuild = False
 
         self.setObjectName("sec_card")
         self.setStyleSheet(
@@ -677,18 +960,13 @@ class _ItemSectionV2(QFrame):
         head.addWidget(self._total_label)
         outer.addLayout(head)
 
-        # 操作列：選練等地圖帶出掉落 + 新增道具 + 清除全部
+        # 操作列：選練等地圖（開挑選器）+ 新增道具 + 清除全部
         ops = QHBoxLayout()
         ops.setSpacing(T.S_SM)
-        self._map_combo = QComboBox()
-        self._map_combo.setFixedHeight(28)
-        self._map_combo.setMinimumWidth(240)
-        self._map_combo.setStyleSheet(
-            T.combo_qss(bg=T.BG_INPUT, border=T.BORDER, padding="0 8px")
-        )
-        self._refresh_map_combo()
-        self._map_combo.currentIndexChanged.connect(self._on_pick_map)
-        ops.addWidget(self._map_combo)
+        self._map_btn = _text_btn("選擇練等地圖", "globe", "primary")
+        self._map_btn.setToolTip("用怪物圖挑地圖，選定後帶出該圖的可計價掉落")
+        self._map_btn.clicked.connect(self._on_open_picker)
+        ops.addWidget(self._map_btn)
         add_btn = _text_btn("新增道具", "plus", "ghost")
         add_btn.clicked.connect(lambda: self.add_row({}))
         ops.addWidget(add_btn)
@@ -698,79 +976,229 @@ class _ItemSectionV2(QFrame):
         ops.addStretch()
         outer.addLayout(ops)
 
-        self._rows_container = QWidget()
-        self._rows_container.setStyleSheet("background: transparent;")
-        self._rows_layout = QVBoxLayout(self._rows_container)
-        self._rows_layout.setContentsMargins(0, 0, 0, 0)
-        self._rows_layout.setSpacing(T.S_XS)
-        outer.addWidget(self._rows_container)
+        # 怪物勾選列（選定地圖後才出現）
+        self._mob_bar = QWidget()
+        self._mob_bar.setStyleSheet("background: transparent;")
+        self._mob_bar_layout = FlowLayout(self._mob_bar, margin=0,
+                                          h_spacing=T.S_XS, v_spacing=T.S_XS)
+        self._mob_bar.setVisible(False)
+        outer.addWidget(self._mob_bar)
 
-    def _refresh_map_combo(self):
-        """填入練等地圖清單（選取即帶出該圖掉落道具列）"""
-        c = self._map_combo
-        c.blockSignals(True)
-        c.clear()
-        c.addItem("＋ 選擇練等地圖帶出掉落…", None)
-        for name in training_maps.map_names():
-            c.addItem(f"Lv{training_maps.map_level(name):<3}｜{name}", name)
-        c.setCurrentIndex(0)
-        c.blockSignals(False)
+        # 分類分區容器（固定依 CATEGORY_ORDER 排，空的分區隱藏）
+        self._groups_host = QWidget()
+        self._groups_host.setStyleSheet("background: transparent;")
+        self._groups_layout = QVBoxLayout(self._groups_host)
+        self._groups_layout.setContentsMargins(0, 0, 0, 0)
+        self._groups_layout.setSpacing(T.S_SM)
+        for category in training_maps.CATEGORY_ORDER:
+            group = _CategoryGroupV2(
+                category,
+                self._CATEGORY_ACCENT.get(category, T.TEXT),
+                self._page._on_input_changed,
+            )
+            group.setVisible(False)
+            self._groups[category] = group
+            self._groups_layout.addWidget(group)
+        outer.addWidget(self._groups_host)
 
-    def _on_pick_map(self, idx: int):
-        if idx <= 0:
+    # ── 地圖挑選 ────────────────────────────────────────────
+    def _on_open_picker(self):
+        dlg = MapPickerDialogV2(self._page, initial_map=self._map_name)
+        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.selected_map():
             return
-        map_name = self._map_combo.itemData(idx)
-        if not map_name:
+        self.load_map(dlg.selected_map())
+
+    def load_map(self, map_name: str):
+        """選定地圖：重建怪物勾選列（全部預設勾選）並帶出掉落"""
+        if not training_maps.map_level(map_name):
             return
-        # 切換地圖：先清除現有列，再帶出新圖掉落（下拉保留所選地圖，不重置）
-        self._page._loading = True
+        self._map_name = map_name
+        mobs = training_maps.mobs_for(map_name)
+        self._mob_states = {mob["name"]: True for mob in mobs}
+        self._rebuild_mob_bar(mobs)
+        self._refresh_map_button()
+        self._rebuild_map_rows()
+
+    def _refresh_map_button(self):
+        if self._map_name:
+            level = training_maps.map_level(self._map_name)
+            short = self._map_name.rpartition("：")[2] or self._map_name
+            self._map_btn.setText(f"Lv{level}　{short}")
+            self._map_btn.setToolTip(f"{self._map_name}（點擊換圖）")
+        else:
+            self._map_btn.setText("選擇練等地圖")
+            self._map_btn.setToolTip("用怪物圖挑地圖，選定後帶出該圖的可計價掉落")
+
+    def _rebuild_mob_bar(self, mobs: list[dict]):
+        clear_layout_widgets(self._mob_bar_layout)
+        self._chips = []
+        if not mobs:
+            self._mob_bar.setVisible(False)
+            return
+        hint = QLabel("帶出：")
+        hint.setStyleSheet(
+            f"color: {T.TEXT_DIM}; background: transparent; font-size: 11px;")
+        self._mob_bar_layout.addWidget(hint)
+        for mob in mobs:
+            chip = _MobChip(mob, self._on_mob_toggled)
+            self._mob_bar_layout.addWidget(chip)
+            self._chips.append(chip)
+        toggle_all = _text_btn("全選／全不選", "repeat", "ghost")
+        toggle_all.setToolTip("一次切換所有怪物")
+        toggle_all.clicked.connect(self._on_toggle_all_mobs)
+        self._mob_bar_layout.addWidget(toggle_all)
+        self._mob_bar.setVisible(True)
+
+    def _on_mob_toggled(self):
+        if self._suspend_rebuild:
+            return
+        self._mob_states = {c.mob_name: c.isChecked() for c in self._chips}
+        self._rebuild_map_rows()
+
+    def _on_toggle_all_mobs(self):
+        target = not all(c.isChecked() for c in self._chips)
+        self._suspend_rebuild = True
         try:
-            self.clear()
-            for row in training_maps.drops_for(map_name):
-                self.add_row(row)
+            for chip in self._chips:
+                chip.setChecked(target)
         finally:
-            self._page._loading = False
+            self._suspend_rebuild = False
+        self._on_mob_toggled()
+
+    def _rebuild_map_rows(self):
+        """依目前勾選的怪物重建「由地圖帶出」的列
+
+        使用者已經輸入的數量／單價以道具名為鍵保留 —— 勾掉一隻怪不該害旁邊幾列
+        打好的數字跟著消失。手動新增與 autosave 還原的列（source="manual"）完全不動。
+        """
+        if not self._map_name:
+            return
+        kept: dict[str, dict] = {}
+        for row in list(self._rows):
+            if row.source == "map":
+                kept[row.item_name] = row.get_data()
+                self._detach_row(row)
+
+        prices = self._remembered_prices()
+        wanted = [
+            row for row in training_maps.drops_for(self._map_name)
+            if any(self._mob_states.get(mob, False) for mob in row["mobs"])
+        ]
+        for row_data in wanted:
+            row_data = dict(row_data, source="map")
+            remembered = prices.get(row_data["item_id"])
+            if remembered:
+                row_data["unit_price"] = remembered
+            previous = kept.get(row_data["name"])
+            if previous:
+                row_data["qty"] = previous["qty"]
+                row_data["stack_size"] = previous["stack_size"]
+                if previous["unit_price"]:
+                    row_data["unit_price"] = previous["unit_price"]
+            self._attach_row(row_data)
+
         self._page._on_input_changed()
+
+    # ── 單價記憶 ────────────────────────────────────────────
+    def _config_manager(self):
+        return getattr(getattr(self._page, "app", None), "config_manager", None)
+
+    def _remembered_prices(self) -> dict[int, int]:
+        cm = self._config_manager()
+        getter = getattr(cm, "get_item_prices", None)
+        if getter is None:
+            return {}
+        try:
+            return getter() or {}
+        except Exception:                           # noqa: BLE001
+            logger.exception("讀取單價記憶失敗")
+            return {}
+
+    def remember_price(self, row: _ItemRowV2):
+        """把這列的單價記成全域預設（item_id 為 0 的手打道具無法記）"""
+        cm = self._config_manager()
+        setter = getattr(cm, "set_item_price", None)
+        if setter is None:
+            return
+        data = row.get_data()
+        if data["item_id"] <= 0:
+            return
+        try:
+            setter(data["item_id"], data["unit_price"])
+        except Exception:                           # noqa: BLE001
+            logger.exception("寫入單價記憶失敗")
 
     # ── 對外 API（與 _PotionSectionV2 同形）──
     def add_row(self, data: dict):
-        row = _ItemRowV2(self, self._page, data or {})
-        self._rows_layout.addWidget(row)
-        self._rows.append(row)
+        self._attach_row(data or {})
         self._page._on_input_changed()
 
+    def _attach_row(self, data: dict):
+        """建立一列並掛進對應分類分區（不觸發重算，供批次帶出使用）"""
+        row = _ItemRowV2(self, self._page, data or {})
+        group = self._groups.get(row.category) or self._groups[
+            training_maps.CATEGORY_ORDER[0]]
+        group.rows_layout.addWidget(row)
+        self._rows.append(row)
+        group.setVisible(True)
+
+    def _detach_row(self, row: _ItemRowV2):
+        """移除一列（不觸發重算）"""
+        if row not in self._rows:
+            return
+        self._rows.remove(row)
+        group = self._groups.get(row.category)
+        if group is not None:
+            group.rows_layout.removeWidget(row)
+        row.setParent(None)            # deleteLater 是非同步的，先脫離父層
+        row.deleteLater()
+        self._refresh_group_visibility()
+
     def remove_row(self, row: _ItemRowV2):
-        if row in self._rows:
-            self._rows.remove(row)
-            self._rows_layout.removeWidget(row)
-            row.deleteLater()
-            self._page._on_input_changed()
+        self._detach_row(row)
+        self._page._on_input_changed()
 
     def clear(self):
+        """清空所有列（含地圖與怪物勾選狀態）"""
         for row in list(self._rows):
-            self._rows_layout.removeWidget(row)
-            row.setParent(None)        # 立即脫離父層（deleteLater 為非同步）
-            row.deleteLater()
+            self._detach_row(row)
         self._rows.clear()
+        self._map_name = ""
+        self._mob_states = {}
+        self._rebuild_mob_bar([])
+        self._refresh_map_button()
         self._page._on_input_changed()
 
     def _on_clear_all(self):
-        """清除全部：清空列並把地圖下拉重置回 placeholder（可重新選同一張）"""
         self.clear()
-        c = self._map_combo
-        c.blockSignals(True)
-        c.setCurrentIndex(0)
-        c.blockSignals(False)
+
+    def _refresh_group_visibility(self):
+        for group in self._groups.values():
+            group.setVisible(group.rows_layout.count() > 0)
 
     def get_rows_data(self) -> list:
         return [r.get_data() for r in self._rows]
 
     def refresh_subtotal(self):
-        """重算合計並同步每列收入顯示"""
-        rows_data = self.get_rows_data()
-        self._total_label.setText(_fmt(PotionService.calc_items_total(rows_data)))
+        """重算合計、每個分類小計，並同步每列收入顯示
+
+        每列只取一次 get_data()：這支跑在每一次按鍵上，逐列重算三遍（合計、列顯示、
+        分類小計）在一張圖帶出 30 多列時是看得出來的浪費。
+        """
+        rows_data: list[dict] = []
+        by_category: dict[str, list[dict]] = {}
         for row in self._rows:
-            row.refresh_derived()
+            data = row.get_data()
+            rows_data.append(data)
+            by_category.setdefault(row.category, []).append(data)
+            row.refresh_derived(data)
+
+        self._total_label.setText(_fmt(PotionService.calc_items_total(rows_data)))
+        for category, group in self._groups.items():
+            rows = by_category.get(category, [])
+            group.set_summary(len(rows),
+                              PotionService.calc_items_total(rows))
+        self._refresh_group_visibility()
 
 
 # ════════════════════════════════════════════════════════════

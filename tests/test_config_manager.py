@@ -602,3 +602,108 @@ def test_messages_persist_to_user_file(cm, tmp_path):
 
     reloaded = _cm(str(tmp_path / "config.json"))
     assert reloaded.get_messages() == ["存起來的話"]
+
+
+# ── 單價記憶（settings.item_prices）─────────────────────────
+
+def test_item_prices_default_empty(cm):
+    assert cm.get_item_prices() == {}
+
+
+def test_set_and_get_item_price(cm):
+    assert cm.set_item_price(4000271, 250) is True
+    assert cm.get_item_prices() == {4000271: 250}
+
+
+def test_item_price_keys_stored_as_str_read_back_as_int(cm, tmp_path):
+    """JSON 的鍵只能是字串；寫入時明確轉 str，讀取時轉回 int"""
+    cm.set_item_price(4000272, 199)
+    raw = json.loads((tmp_path / "config_user.json").read_text(encoding="utf-8"))
+    assert raw["settings"]["item_prices"] == {"4000272": 199}
+    assert cm.get_item_prices() == {4000272: 199}
+
+
+def test_set_item_price_zero_clears(cm):
+    cm.set_item_price(4000273, 300)
+    assert cm.set_item_price(4000273, 0) is True
+    assert cm.get_item_prices() == {}
+
+
+def test_set_item_price_no_change_returns_false(cm):
+    cm.set_item_price(4000274, 120)
+    assert cm.set_item_price(4000274, 120) is False
+    # 本來就沒有的 id 要清除也算沒變更
+    assert cm.set_item_price(4999999, 0) is False
+
+
+@pytest.mark.parametrize("item_id", [0, -5, "abc", None])
+def test_set_item_price_rejects_bad_id(cm, item_id):
+    assert cm.set_item_price(item_id, 100) is False
+    assert cm.get_item_prices() == {}
+
+
+def test_get_item_prices_drops_garbage(cm):
+    cm.set_settings("item_prices", {
+        "4000271": 210,      # 正常
+        "abc": 100,          # 鍵不是數字
+        "4000272": "xyz",    # 值不是數字
+        "4000273": 0,        # 非正數
+        "-1": 50,            # 非正 id
+    })
+    cm.save()
+    assert cm.get_item_prices() == {4000271: 210}
+
+
+def test_get_item_prices_ignores_non_dict(cm):
+    cm.set_settings("item_prices", ["nope"])
+    cm.save()
+    assert cm.get_item_prices() == {}
+
+
+def test_item_prices_survive_reload(cm, tmp_path):
+    cm.set_item_price(4000271, 210)
+    reloaded = _cm(str(tmp_path / "config.json"))
+    assert reloaded.get_item_prices() == {4000271: 210}
+
+
+# ── 練功等級（settings.training_level）────────────────────
+
+def test_training_level_defaults_to_zero(cm):
+    assert cm.get_training_level() == 0
+
+
+def test_training_level_round_trip(cm):
+    assert cm.set_training_level(75) is True
+    assert cm.get_training_level() == 75
+
+
+def test_training_level_unchanged_value_does_not_rewrite(cm):
+    cm.set_training_level(75)
+    assert cm.set_training_level(75) is False
+
+
+def test_training_level_zero_clears(cm):
+    cm.set_training_level(75)
+    assert cm.set_training_level(0) is True
+    assert cm.get_training_level() == 0
+
+
+def test_training_level_out_of_range_clears(cm):
+    cm.set_training_level(75)
+    cm.set_training_level(999)
+    assert cm.get_training_level() == 0
+
+
+def test_training_level_rejects_non_numeric(cm):
+    assert cm.set_training_level("abc") is False
+    assert cm.get_training_level() == 0
+
+
+def test_training_level_survives_reload(cm, tmp_path):
+    cm.set_training_level(120)
+    assert _cm(str(tmp_path / "config.json")).get_training_level() == 120
+
+
+def test_training_level_garbage_in_file_reads_as_zero(cm):
+    cm.set_settings('training_level', "nope")
+    assert cm.get_training_level() == 0
