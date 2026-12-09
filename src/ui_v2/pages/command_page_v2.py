@@ -126,7 +126,7 @@ class _Group:
 # 增刪指令或調整分組／順序，只動這份 _GROUPS；分組標頭 icon/色彩與標題同放一處，
 # 不需要另外維護一份用標題字串對照的表。
 _GROUPS: list[_Group] = [
-    _Group("常用", "star", T.ORANGE, [
+    _Group("常用", "star", T.YELLOW, [
         _Command("party_invite", "/邀請組隊", "/邀請組隊 {name}", "邀請指定玩家加入隊伍（限隊長使用）", True),
         _Command("party_kick", "/踢出隊伍", "/踢出隊伍 {name}", "將指定玩家從隊伍中踢出（限隊長使用）", True),
         _Command("marker", "/箭頭", "/箭頭", "頭頂顯示箭頭標記，Boss 戰找自己很好用", False),
@@ -356,7 +356,7 @@ class _NeedsNameCard(QFrame):
         cmd_lbl = QLabel(cmd.label)
         cmd_lbl.setTextFormat(Qt.TextFormat.PlainText)
         cmd_lbl.setStyleSheet(
-            f"color: {T.ORANGE}; background: transparent; font-size: 13px; font-weight: 700;")
+            f"color: {T.TEXT_HI}; background: transparent; font-size: 13px; font-weight: 700;")
         head.addWidget(cmd_lbl)
         desc = QLabel(cmd.description)
         desc.setTextFormat(Qt.TextFormat.PlainText)
@@ -709,9 +709,9 @@ class CommandPageV2(QWidget):
         h = QHBoxLayout(row)
         h.setContentsMargins(T.S_XS, 0, 0, 1)
         h.setSpacing(T.S_SM)
-        h.addWidget(IconBadge("search", T.ORANGE, 22))
+        h.addWidget(IconBadge("search", T.TEXT, 22))
         h.addWidget(T.make_label("搜尋結果", T.FONT_LABEL, T.TEXT))
-        h.addWidget(StatusChip(str(count), T.ORANGE))
+        h.addWidget(StatusChip(str(count), T.TEXT))
         h.addWidget(T.make_label("Enter 複製第一筆", T.FONT_CAPTION, T.TEXT))
         h.addStretch()
         return row
@@ -787,7 +787,7 @@ class CommandPageV2(QWidget):
         cmd_lbl = QLabel(cmd.label)
         cmd_lbl.setTextFormat(Qt.TextFormat.PlainText)
         cmd_lbl.setStyleSheet(
-            f"color: {T.ORANGE}; background: transparent; font-size: 13px; font-weight: 700;")
+            f"color: {T.TEXT_HI}; background: transparent; font-size: 13px; font-weight: 700;")
         left.addWidget(cmd_lbl)
         desc = QLabel(cmd.description)
         desc.setTextFormat(Qt.TextFormat.PlainText)

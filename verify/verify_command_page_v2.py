@@ -468,6 +468,28 @@ def test_hotkey_controls_hidden_until_edit_mode():
     page.deleteLater()
 
 
+def test_orange_is_reserved_for_cta():
+    """橘色只給主 CTA 與 active 狀態指示，不當裝飾色（DESIGN_V2 §1.2）
+
+    原本指令關鍵字、「常用」分組、搜尋結果表頭都是橘的，加上每張卡的複製鈕，
+    一屏上橘色元件三十幾個 —— 橘色就不再代表「這裡可以按」了。
+
+    這裡只掃 QLabel：CTA 是 QPushButton，本來就該是橘的，不在檢查範圍。
+    hover / focus 的框線寫在 QSS 的 :hover / :focus 裡，也不會被掃到。
+    """
+    print("[test_orange_is_reserved_for_cta()]".replace("()", ""))
+    page, _ = _page()
+    page.show()
+    QApplication.instance().processEvents()
+    offenders = []
+    for lbl in page.findChildren(QLabel):
+        m = _COLOR_RE.search(lbl.styleSheet())
+        if m and m.group(1).lower() == T.ORANGE.lower():
+            offenders.append(lbl.text()[:20])
+    check("沒有任何 QLabel 用橘色當文字色", offenders, [])
+    page.deleteLater()
+
+
 def test_icon_buttons_meet_non_text_threshold():
     """✎ / × 是圖示不是文字，門檻是 3:1 而非 4.5:1 —— 現值剛好過，別再調暗"""
     print("[test_icon_buttons_meet_non_text_threshold]")
@@ -506,6 +528,7 @@ def main():
     test_every_group_accent_passes_as_count_chip()
     test_empty_card_has_no_redundant_hint()
     test_hotkey_controls_hidden_until_edit_mode()
+    test_orange_is_reserved_for_cta()
     test_icon_buttons_meet_non_text_threshold()
 
     print()

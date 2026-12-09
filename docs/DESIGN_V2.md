@@ -40,6 +40,11 @@
 
 **規則：**
 - **絕對不准** 同一張卡片用 3 種以上強調色
+- `ORANGE` 只給**主 CTA 按鈕**與 **hover / focus 的 active 指示**，不當裝飾色。
+  指令頁原本連指令關鍵字、分組色、搜尋表頭都是橘的，一屏 18 個橘色元件 ——
+  橘色就不再代表「這裡可以按」。改掉之後只剩 9 個，全是複製鈕。
+  `verify/verify_command_page_v2.py` 的 `test_orange_is_reserved_for_cta`
+  掃所有 QLabel 擋這件事（CTA 是 QPushButton，不在掃描範圍）。
 - 強調色預設用於 icon、數字、active 邊條，**不用於文字段落**
 - delta 標籤只能用 `GREEN`（正）或 `RED`（負）
 - **染色底上的文字一律走 `T.on_tint(accent)`，不要直接用 accent**
