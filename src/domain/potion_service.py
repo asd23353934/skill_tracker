@@ -7,8 +7,9 @@
 from __future__ import annotations
 
 import datetime
+from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Mapping, TypedDict
+from typing import TypedDict
 
 
 class PotionRowData(TypedDict, total=False):

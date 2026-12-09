@@ -1,5 +1,21 @@
 # 程式碼風格規範
 
+## 自動檢查（ruff）
+
+下列慣例由 ruff 檢查，不靠記得；規則清單與理由在 `pyproject.toml`，那是唯一來源：
+
+- 型別 hint 用 3.10+ 新語法（`list[T]` / `X | None`），不用 `typing.List` / `Optional`
+- 不寫裸 `except`，至少 `except Exception`
+- logging 用 lazy `%` 參數（`logger.info("%d 筆", n)`），訊息不用 f-string / `+` / `.format` / `%` 先組好
+
+```bash
+pip install -r requirements-dev.txt   # ruff 版本鎖在這裡
+python -m ruff check .
+```
+
+`git commit` 時（全域 pre-commit hook）與 `python release.py` 時都會跑，有違規就擋下。
+新增規則前先確認慣例真的這樣要求，再加進 `pyproject.toml`。
+
 ## 命名規範
 
 | 類型 | 風格 | 範例 |

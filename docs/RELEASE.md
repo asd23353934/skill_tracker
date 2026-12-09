@@ -21,7 +21,7 @@ python bump_version.py
 
 | 步驟 | 內容 |
 |------|------|
-| 1. 前置檢查 | images/ 有圖示、icon.ico 存在、**所有 .ps1 帶 UTF-8 BOM**、沒有殘留的 `config.json.dev_backup`、列出 dist/ 內待排除的使用者資料 |
+| 1. 前置檢查 | images/ 有圖示、icon.ico 存在、**所有 .ps1 帶 UTF-8 BOM**、沒有殘留的 `config.json.dev_backup`、列出 dist/ 內待排除的使用者資料、**ruff 慣例檢查**（沒裝 ruff 也算失敗） |
 | 2. strip | `config.json` 的 user 可變區重設為出廠預設並加上 `_user_data_stripped` 標記 |
 | 3. build | `pyinstaller skill_tracker.spec` |
 | 4. restore | 還原 `config.json` —— 放在 `finally`，**build 失敗也一定會還原** |
@@ -105,8 +105,11 @@ python scripts/scan_orphan_files.py dist/skill_tracker_v4.18.0.zip
 # 執行
 python main.py
 
-# 安裝依賴
-pip install -r requirements.txt
+# 安裝依賴（開發工具 ruff 在 requirements-dev.txt）
+pip install -r requirements.txt -r requirements-dev.txt
+
+# 慣例檢查（規則見 pyproject.toml / docs/CODE_STYLE.md）
+python -m ruff check .
 
 # 跑單元測試（純邏輯層：domain / infrastructure）
 python -m pytest tests/ -v

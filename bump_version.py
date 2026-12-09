@@ -63,7 +63,7 @@ def update_spec_file(new_version):
         
         # spec 文件通常不需要改版本號，但可以添加註釋
         print("  ℹ️  spec 文件不需要更新版本號")
-    except:
+    except Exception:
         print("  ⚠️  找不到 spec 文件")
 
 
@@ -106,7 +106,7 @@ def show_current_version():
         match = re.search(r'VERSION = "([^"]+)"', content)
         if match:
             return match.group(1)
-    except:
+    except Exception:
         pass
     return "未知"
 
@@ -116,7 +116,7 @@ def parse_version(version_str):
     try:
         parts = version_str.split('.')
         return tuple(int(p) for p in parts)
-    except:
+    except Exception:
         return (0, 0, 0)
 
 

@@ -1,0 +1,26 @@
+# 只放工具設定（本專案不是可安裝套件，依賴見 requirements.txt）
+
+[tool.ruff]
+# 與專案最低支援版本一致（CLAUDE.md：Python 3.10+）
+target-version = "py310"
+
+[tool.ruff.lint]
+# 只開「docs/CODE_STYLE.md／dev-notes python/conventions.md 已寫成慣例」的規則，
+# 讓機器擋，不靠記得。新增規則前先確認慣例真的這樣要求。
+select = [
+    # 型別 hint 用 3.10+ 新語法：list[T] / X | None，不用 typing.List / Optional
+    "UP006",  # List[int] → list[int]
+    "UP007",  # Union[A, B] → A | B
+    "UP035",  # 從 typing import 已棄用的別名
+    "UP045",  # Optional[X] → X | None
+    # 錯誤處理：不寫裸 except（會吞 KeyboardInterrupt）
+    "E722",
+    # Logging 用 lazy % 參數，訊息不預先格式化
+    "G001",  # logger.info("{}".format(x))
+    "G002",  # logger.info("%s" % x)
+    "G003",  # logger.info("a" + x)
+    "G004",  # logger.info(f"{x}")
+]
+# 刻意不開：
+# - TRY400（except 內一律 logger.exception）：慣例允許「已知根因時用 logger.error()」
+# - N（命名）：Qt 相關的大寫變數多，慣例沒要求到這麼細
