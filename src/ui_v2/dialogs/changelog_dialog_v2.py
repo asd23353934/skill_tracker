@@ -275,7 +275,8 @@ class _CountPill(QLabel):
         super().__init__(text, parent)
         self.setToolTip(f"{cat.label} {count} 項")
         self.setStyleSheet(
-            f"QLabel {{ color: {cat.color}; background: {T.alpha(cat.color, 28)};"
+            f"QLabel {{ color: {T.on_tint(cat.color)};"
+            f" background: {T.alpha(cat.color, 28)};"
             f" border-radius: {T.CHIP_H // 2}px; padding: 0 {T.S_SM}px;"
             f" font-size: 11px; font-weight: 700;"
             f" min-height: {T.CHIP_H}px; max-height: {T.CHIP_H}px; }}"

@@ -230,7 +230,7 @@ class _StackQty(QWidget):
     def _sym(self, text: str) -> QLabel:
         lbl = QLabel(text)
         lbl.setStyleSheet(
-            f"color: {T.TEXT_MUTED}; font-size: 11px; background: transparent;")
+            f"color: {T.TEXT_DIM}; font-size: 11px; background: transparent;")
         return lbl
 
     def _select_stack(self, stack):
@@ -473,7 +473,7 @@ class _PotionSectionV2(QFrame):
         )
         head.addWidget(cap)
         self._total_label.setStyleSheet(
-            f"color: {accent}; background: {T.alpha(accent, 38)};"
+            f"color: {T.on_tint(accent)}; background: {T.alpha(accent, 38)};"
             f" border-radius: {T.R_SM}px;"
             f" padding: 2px 10px; font-size: 12px; font-weight: 700;"
         )
@@ -953,7 +953,7 @@ class _ItemSectionV2(QFrame):
         )
         head.addWidget(cap)
         self._total_label.setStyleSheet(
-            f"color: {T.GREEN}; background: {T.alpha(T.GREEN, 38)};"
+            f"color: {T.on_tint(T.GREEN)}; background: {T.alpha(T.GREEN, 38)};"
             f" border-radius: {T.R_SM}px; padding: 2px 10px;"
             f" font-size: 12px; font-weight: 700;"
         )
@@ -1386,20 +1386,20 @@ class PotionPageV2(QWidget):
         h.addWidget(lbl)
 
         b_lbl = QLabel("前")
-        b_lbl.setStyleSheet(f"color: {T.TEXT_MUTED}; font-size: 10px; background: transparent;")
+        b_lbl.setStyleSheet(f"color: {T.TEXT_DIM}; font-size: 10px; background: transparent;")
         h.addWidget(b_lbl)
         before_edit.textChanged.connect(self._on_input_changed)
         h.addWidget(before_edit)
 
         a_lbl = QLabel("後")
-        a_lbl.setStyleSheet(f"color: {T.TEXT_MUTED}; font-size: 10px; background: transparent;")
+        a_lbl.setStyleSheet(f"color: {T.TEXT_DIM}; font-size: 10px; background: transparent;")
         h.addWidget(a_lbl)
         after_edit.textChanged.connect(self._on_input_changed)
         h.addWidget(after_edit)
 
         h.addStretch()
         eq = QLabel("=")
-        eq.setStyleSheet(f"color: {T.TEXT_MUTED}; background: transparent;")
+        eq.setStyleSheet(f"color: {T.TEXT_DIM}; background: transparent;")
         h.addWidget(eq)
 
         diff_lbl = _readonly_metric("0", accent, w=100)

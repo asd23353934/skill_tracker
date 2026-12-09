@@ -80,7 +80,7 @@ class _GroupHeader(QWidget):
         h.addWidget(T.make_label(name, T.FONT_LABEL))
         cnt = QLabel(str(count))
         cnt.setStyleSheet(
-            f"color: {T.TEXT_MUTED}; font-size: 10px; background: transparent;"
+            f"color: {T.TEXT_DIM}; font-size: 10px; background: transparent;"
         )
         h.addWidget(cnt)
 

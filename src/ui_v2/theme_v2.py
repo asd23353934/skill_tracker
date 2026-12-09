@@ -27,13 +27,13 @@ class V2Theme:
 
     TEXT_HI       = "#f1f2f5"
     TEXT          = "#a8aab2"
-    TEXT_DIM      = "#6e7079"
-    TEXT_MUTED    = "#454650"
+    TEXT_DIM      = "#9698a5"   # 副標／說明：最差背景 4.77:1，過 WCAG AA
+    TEXT_MUTED    = "#787a8b"   # 僅限圖示／disabled：3.22:1（非文字門檻 3:1）
 
     # ═════════════ 色彩 — 強調 ═════════════
     ORANGE        = "#ff8c42"     # 主 CTA / active
     ORANGE_HOVER  = "#ff9d5a"     # 主 CTA hover（橘色加亮）
-    PURPLE        = "#9b6df1"     # 強度
+    PURPLE        = "#a474ff"     # 強度（#9b6df1 當文字只有 4.19:1，拉到 4.67）
     BLUE          = "#5c8df5"     # 資料
     CYAN          = "#4dd2e8"     # 速度
     PINK          = "#f06b9b"     # 特殊
@@ -182,6 +182,23 @@ class V2Theme:
         h = hex_color.lstrip("#")
         r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
         return f"rgba({r},{g},{b},{alpha_int})"
+
+    @classmethod
+    def on_tint(cls, accent: str, ratio: float = 0.28) -> str:
+        """染色底上的文字色 —— 把強調色往白色插值
+
+        chip 類元件慣用「強調色當文字 + `alpha(同一個強調色, 38)` 當底」。
+        同色相的半透明底會把背景往文字的顏色拉，所以對比天生有上限：
+        實測 BLUE 4.17:1、RED 4.12:1、PURPLE 3.76:1，全都過不了 AA，
+        而且**降低 alpha 也救不回來**（alpha 壓到 8 仍只有 4.42:1）。
+
+        所以底不動、把文字拉亮。往白色插值 28% 後，八個強調色在所有背景上
+        （含 BG_HOVER）最低 4.78:1。乘係數會讓已飽和的通道爆掉而偏色，
+        所以是往白色插值，不是乘法。
+
+        由 `verify/verify_contrast_aa.py` 守著；新增強調色若撐不住會被擋下來。
+        """
+        return cls.mix_hex(accent, "#ffffff", ratio)
 
     @classmethod
     def mix_hex(cls, base: str, accent: str, ratio: float) -> str:

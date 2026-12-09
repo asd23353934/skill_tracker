@@ -300,7 +300,7 @@ class MessagePageV2(QWidget):
             empty = QLabel(_EMPTY_HINT)
             empty.setTextFormat(Qt.TextFormat.PlainText)
             empty.setStyleSheet(
-                f"color: {T.TEXT_MUTED}; background: transparent; font-size: 12px;")
+                f"color: {T.TEXT_DIM}; background: transparent; font-size: 12px;")
             self._list_layout.addWidget(empty)
 
         self._list_layout.addStretch()

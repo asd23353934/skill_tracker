@@ -221,7 +221,7 @@ class DeltaChip(QLabel):
         super().__init__(text, parent)
         color = T.GREEN if positive else T.RED
         self.setStyleSheet(
-            f"QLabel {{ color: {color};"
+            f"QLabel {{ color: {T.on_tint(color)};"
             f" background: {T.alpha(color, 38)};"
             f" border-radius: {T.CHIP_H // 2}px;"
             f" padding: 0 10px; font-size: 11px; font-weight: 700;"
@@ -236,7 +236,7 @@ class StatusChip(QLabel):
         super().__init__(text, parent)
         accent = accent or T.TEXT_DIM
         self.setStyleSheet(
-            f"QLabel {{ color: {accent};"
+            f"QLabel {{ color: {T.on_tint(accent)};"
             f" background: {T.alpha(accent, 38)};"
             f" border-radius: {T.CHIP_H // 2}px;"
             f" padding: 0 10px; font-size: 10px; font-weight: 700;"
@@ -447,7 +447,7 @@ class LineChartCard(Card):
             for lab in x_labels:
                 l = T.make_label(lab, T.FONT_CAPTION)
                 l.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                T.apply_font(l, T.FONT_LABEL, color_override=T.TEXT_MUTED)
+                T.apply_font(l, T.FONT_LABEL, color_override=T.TEXT_DIM)
                 row.addWidget(l, 1)
             L.addLayout(row)
 

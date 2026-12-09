@@ -113,7 +113,7 @@ class CommandHotkeyOverlayV2(QWidget):
             empty = QLabel("尚未設定任何指令快捷鍵")
             empty.setTextFormat(Qt.TextFormat.PlainText)
             empty.setStyleSheet(
-                f"color: {T.TEXT_MUTED}; background: transparent; font-size: 11px;")
+                f"color: {T.TEXT_DIM}; background: transparent; font-size: 11px;")
             self._list_layout.addWidget(empty)
         else:
             for key, label in bindings:

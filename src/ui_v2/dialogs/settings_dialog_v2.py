@@ -68,7 +68,7 @@ def _row(label_text: str, widget: QWidget, hint: str = None) -> QWidget:
     hint_lbl.setTextFormat(Qt.TextFormat.PlainText)
     hint_lbl.setWordWrap(True)
     hint_lbl.setStyleSheet(
-        f"color: {T.TEXT_MUTED}; background: transparent; font-size: 11px;")
+        f"color: {T.TEXT_DIM}; background: transparent; font-size: 11px;")
 
     wrap = QWidget()
     v = QVBoxLayout(wrap)

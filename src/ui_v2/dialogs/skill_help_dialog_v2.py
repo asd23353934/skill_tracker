@@ -248,7 +248,7 @@ class SkillHelpDialogV2(BaseDialogV2):
         row.setSpacing(T.S_SM)
         for i, (num, text_c, border_c, caption) in enumerate(_MOCK_STATES):
             if i:
-                arrow = _label("→", T.FONT_SECTION, T.TEXT_MUTED, strip)
+                arrow = _label("→", T.FONT_SECTION, T.TEXT_DIM, strip)
                 arrow.setAlignment(Qt.AlignmentFlag.AlignHCenter)
                 row.addWidget(arrow, 0, Qt.AlignmentFlag.AlignTop)
             row.addWidget(_CountdownMock(num, text_c, border_c, caption, strip), 1)
