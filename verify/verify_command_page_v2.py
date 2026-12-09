@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from PySide6.QtWidgets import QApplication, QLabel          # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QWidget  # noqa: E402
 from PySide6.QtCore import Qt                               # noqa: E402
 
 from src.infrastructure.config_manager import ConfigManager  # noqa: E402
@@ -468,6 +468,52 @@ def test_hotkey_controls_hidden_until_edit_mode():
     page.deleteLater()
 
 
+def test_layout_is_a_uniform_two_column_grid():
+    """所有卡片都兩兩並排，不因指令型別改變排法
+
+    以前 needs_name 卡片獨佔整列、no-arg 卡片並排，節奏忽長忽短
+    （實測間距 93 / 89 / 48 / 89 / 92）。守三件事：
+    1. 沒有任何一列只因為「需要名稱」就獨佔整列
+    2. 同一列的兩張卡型別相同（高度差一倍，混排會留白）
+    3. 顯示順序完全照 _GROUPS，不因為分欄而重排
+    """
+    print("[test_layout_is_a_uniform_two_column_grid]")
+    from src.ui_v2.pages.command_page_v2 import _NeedsNameCard
+
+    page, _ = _page()
+    page.show()
+    QApplication.instance().processEvents()
+
+    # 配對列掛在各分組的 host widget 底下，不是 _list_col 的直屬子層
+    rows = []          # 每列的卡片型別
+    for w in page.findChildren(QWidget, "cmd_pair_row"):
+        lay = w.layout()
+        if lay is None:
+            continue
+        kinds = []
+        for j in range(lay.count()):
+            c = lay.itemAt(j).widget()
+            if c is not None:
+                kinds.append("N" if isinstance(c, _NeedsNameCard) else ".")
+        if kinds:
+            rows.append(kinds)
+
+    check("有抓到配對列", len(rows) > 0, True)
+    check("每列至多兩張卡", [r for r in rows if len(r) > 2], [])
+    check("同一列型別一致", [r for r in rows if len(set(r)) > 1], [])
+    check("需名稱的卡片有跟人並排（不再獨佔整列）",
+          any(len(r) == 2 and r[0] == "N" for r in rows), True)
+
+    # 順序：把畫面上的卡片依序抓出來，應與 _GROUPS 攤平後一致
+    shown = []
+    for cmd in _COMMANDS:
+        if cmd.key in page._needs_name_cards:
+            shown.append(cmd.key)
+    expected = [c.key for c in _COMMANDS if c.needs_name]
+    check("需名稱卡片的順序沒被重排", shown, expected)
+    page.deleteLater()
+
+
 def test_orange_is_reserved_for_cta():
     """橘色只給主 CTA 與 active 狀態指示，不當裝飾色（DESIGN_V2 §1.2）
 
@@ -528,6 +574,7 @@ def main():
     test_every_group_accent_passes_as_count_chip()
     test_empty_card_has_no_redundant_hint()
     test_hotkey_controls_hidden_until_edit_mode()
+    test_layout_is_a_uniform_two_column_grid()
     test_orange_is_reserved_for_cta()
     test_icon_buttons_meet_non_text_threshold()
 

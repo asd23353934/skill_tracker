@@ -117,7 +117,9 @@ src/ui_v2/               # V2 UI（正式 UI）
                               #   由 _collect_form 依分類分流、_restore_form 串回一份，
                               #   舊存檔照樣讀得回來
     exp_calculator_page_v2.py # 經驗值計算器（升級時間估算；純邏輯走 exp_service）
-    command_page_v2.py        # 指令快速複製（資料驅動 _GROUPS；需名稱者以名稱 chips 增刪改；
+    command_page_v2.py        # 指令快速複製（資料驅動 _GROUPS；統一兩欄網格，
+                               #   不跨型別配對，順序照 _GROUPS 不重排；
+                               #   需名稱者以名稱 chips 增刪改；
                                #   頁首搜尋框即時過濾（指令／說明／分組／已記住的名稱）；
                                #   有關鍵字時攤平成依相關度排序的單一清單（指令名 > 名稱 >
                                #   分組 > 說明），沒關鍵字才照分組瀏覽；

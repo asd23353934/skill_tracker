@@ -22,7 +22,11 @@
 「邀請」都找得到。Ctrl+F 聚焦、Esc 清空、Enter 直接複製第一筆（語意同該指令的快捷鍵，
 needs_name 取最近使用的名稱）。
 
-過濾走 `_rebuild_list()` 整份重建而不是 show/hide：no-arg 卡片兩兩併排，單獨隱藏其中
+版面是**統一的兩欄網格**（`_build_group_body`）：所有卡片都兩兩並排，不因指令型別改變
+排法。唯一的規則是不跨型別配對 —— 需名稱的卡片比 no-arg 卡片高一倍，湊成同一列會逼得
+矮的那張拉長留白。順序完全照 `_GROUPS`，不重排。
+
+過濾走 `_rebuild_list()` 整份重建而不是 show/hide：卡片兩兩併排，單獨隱藏其中
 一張會在列裡留下洞。重建會回收所有卡片，所以 `_hotkey_chips` / `_needs_name_cards`
 兩份對照務必一併清空，否則 `refresh_hotkey_badges()` 會踩到已刪除的 C++ 物件。
 
@@ -366,6 +370,13 @@ class _NeedsNameCard(QFrame):
         head_row.addLayout(head, 1)
         head_row.addWidget(page._make_hotkey_chip(cmd))
         root.addLayout(head_row)
+
+        # 同一列的兩張卡會被拉成一樣高（其中一張有名稱 chips、另一張沒有就會
+        # 差一截）。沒有這個 stretch 的話，多出來的高度會平均分給每個子元件 ——
+        # 標題與說明之間被撐開一道縫，看起來像壞掉。
+        # 放在這裡讓「標題列貼上緣、chips 與輸入列貼下緣」，兩張卡的標題對齊、
+        # 輸入框也對齊。
+        root.addStretch()
 
         # 中：名稱 chips（FlowLayout 自動換行）
         self._chips_host = QWidget()
@@ -735,39 +746,55 @@ class CommandPageV2(QWidget):
         return row
 
     def _build_group_body(self, cmds: list[_Command]) -> QWidget:
-        """一組指令：no-arg 卡片兩欄並排、needs_name 卡片整列（保留 _GROUPS 順序）"""
+        """一組指令：一律兩欄網格（保留 _GROUPS 順序）
+
+        以前 needs_name 卡片獨佔整列、no-arg 卡片兩兩並排 —— 決定排法的是
+        「這個指令需不需要名稱」，那是實作細節而不是設計意圖，使用者看到的
+        只有忽長忽短的節奏（實測間距 93 / 89 / **48** / 89 / 92）。現在全部
+        進同一個兩欄網格。
+
+        唯一的例外是**不跨型別配對**：兩種卡片高度差一倍，湊成同一列會逼得
+        矮的那張拉長留白。換型別時先出清，順序完全不動 —— 現有六個分組裡
+        沒有任何一組會因此產生落單卡片，但規則擺著，之後新增指令也不會壞。
+        """
         host = QWidget()
         v = QVBoxLayout(host)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(T.S_XS)
 
-        pending: list[_Command] = []   # 暫存待配對的 no-arg 卡片
+        pending: list[_Command] = []
 
         def flush_pair():
             if not pending:
                 return
-            v.addWidget(self._build_pair_row(pending))
+            v.addWidget(self._build_pair_row(list(pending)))
             pending.clear()
 
         for cmd in cmds:
-            if cmd.needs_name:
+            if pending and pending[-1].needs_name != cmd.needs_name:
                 flush_pair()
-                v.addWidget(_NeedsNameCard(cmd, self))
-            else:
-                pending.append(cmd)
-                if len(pending) == 2:
-                    flush_pair()
+            pending.append(cmd)
+            if len(pending) == 2:
+                flush_pair()
         flush_pair()
         return host
 
+    def _build_card(self, cmd: _Command) -> QFrame:
+        """依指令型別建對應卡片"""
+        return (_NeedsNameCard(cmd, self) if cmd.needs_name
+                else self._build_simple_card(cmd))
+
     def _build_pair_row(self, cmds: list[_Command]) -> QWidget:
-        """把 1–2 個 no-arg 指令卡片排成一列（不足兩個則左半佔位）"""
+        """把 1–2 張同型別卡片排成一列（不足兩張則左半佔位）"""
         row = QWidget()
+        # 分組標頭也是 QHBoxLayout，光看 layout 型別分不出來；給個名字讓
+        # verify 認得出哪些才是卡片列
+        row.setObjectName("cmd_pair_row")
         h = QHBoxLayout(row)
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(T.S_SM)
         for cmd in cmds:
-            h.addWidget(self._build_simple_card(cmd), 1)
+            h.addWidget(self._build_card(cmd), 1)
         if len(cmds) == 1:
             h.addStretch(1)
         return row
