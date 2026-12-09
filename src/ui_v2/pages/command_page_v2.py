@@ -70,6 +70,10 @@ needs_name 取最近使用的名稱）。
 按「是」才真的執行：
     重置名稱     → 清空所有指令記住的名稱（command_names），連帶清除其專屬快捷鍵
     全部重置按鍵 → 清空指令命名空間所有快捷鍵（指令層級 + 每個名稱的專屬快捷鍵）
+
+名稱 chip 上的 × 同樣會先確認 —— 它刪的是單一名稱（連帶該名稱的專屬快捷鍵），
+一樣沒有復原。chip 上的 ✎ / × 是 24×24（WCAG 2.5.8 AA 的最小點擊目標），
+兩者中心距離 28px；原本 18×18、中心距離 22px，瞄改名按到刪除是真的會發生。
 兩者互不影響對方（重置名稱不動指令層級快捷鍵；全部重置按鍵不動已記住的名稱清單）。
 
 本頁面建構時會自我註冊到 `app.command_page`，供 HotkeyManager 捕捉完成後查表 / 觸發回呼。
@@ -281,9 +285,14 @@ class _NameChip(QFrame):
         self._page.reset_name_hotkey(self._cmd_key, self._name)
         self.refresh_hotkey()
 
+    # WCAG 2.5.8 (AA) 的最小點擊目標是 24×24。原本是 18×18、彼此只隔 4px，
+    # 中心距離 22px —— 連「間距例外」（未達 24 的目標彼此中心需 ≥24）都不過。
+    # ✎ 和 × 緊鄰，瞄改名卻按到刪除是真的會發生，而刪除沒有復原。
+    MINI_BTN = 24
+
     def _mini_btn(self, icon: str, tip: str, color: str, slot, hover_red: bool = False):
         """chip 上的無框迷你圖示鈕（樣式實作在 components.icon_button）"""
-        b = icon_button(icon, tip, size=18, icon_size=12, color=color,
+        b = icon_button(icon, tip, size=self.MINI_BTN, icon_size=13, color=color,
                         hover_red=hover_red)
         b.clicked.connect(slot)
         return b
@@ -296,7 +305,18 @@ class _NameChip(QFrame):
         super().mousePressEvent(e)
 
     def _on_delete_clicked(self):
-        self._on_delete(self._name)
+        """刪除前先確認 —— 這個動作沒有復原，而且會連帶清掉該名稱的專屬快捷鍵
+
+        與本頁「重置名稱」「全部重置按鍵」同樣用 QMessageBox，行為一致。
+        """
+        reply = QMessageBox.question(
+            self, "確認刪除",
+            f"確定要刪除「{self._name}」嗎？\n"
+            "（若有設定此名稱專屬的快捷鍵，會一併清除）",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            self._on_delete(self._name)
 
     def _enter_edit(self):
         self._editing = True

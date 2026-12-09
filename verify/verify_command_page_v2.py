@@ -468,6 +468,74 @@ def test_hotkey_controls_hidden_until_edit_mode():
     page.deleteLater()
 
 
+def _first_chip(page, key="party_invite"):
+    return page._needs_name_cards[key]._chips_flow.itemAt(0).widget()
+
+
+def test_name_chip_hit_targets_meet_wcag():
+    """✎ / × 要 ≥24×24，且彼此中心距離 ≥24（WCAG 2.5.8 AA）
+
+    原本 18×18、相隔 4px、中心距離只有 22 —— 瞄改名按到刪除，而刪除沒有復原。
+    """
+    print("[test_name_chip_hit_targets_meet_wcag]")
+    page, cm = _page()
+    cm.add_command_name("party_invite", "阿明#aSqOX")
+    page._rebuild_list()
+    page.show()
+    QApplication.instance().processEvents()
+
+    chip = _first_chip(page)
+    for nm, b in (("✎", chip._edit_btn), ("×", chip._del_btn)):
+        check(f"{nm} 寬 ≥24（實測 {b.width()}）", b.width() >= 24, True)
+        check(f"{nm} 高 ≥24（實測 {b.height()}）", b.height() >= 24, True)
+    eb, db = chip._edit_btn.geometry(), chip._del_btn.geometry()
+    dist = (db.x() + db.width() // 2) - (eb.x() + eb.width() // 2)
+    check(f"✎ 與 × 中心距離 ≥24（實測 {dist}）", dist >= 24, True)
+    page.deleteLater()
+
+
+def test_deleting_a_name_asks_first():
+    """× 是不可復原的刪除 —— 按下去要先問，答 No 就什麼都不做"""
+    print("[test_deleting_a_name_asks_first]")
+    import src.ui_v2.pages.command_page_v2 as mod
+
+    page, cm = _page()
+    name = "阿明#aSqOX"
+    cm.add_command_name("party_invite", name)
+    page._rebuild_list()
+    page.show()
+    QApplication.instance().processEvents()
+
+    asked = {"n": 0}
+    real = mod.QMessageBox
+
+    class _Stub:
+        StandardButton = real.StandardButton
+        answer = real.StandardButton.No
+
+        @staticmethod
+        def question(*a, **k):
+            asked["n"] += 1
+            return _Stub.answer
+
+    mod.QMessageBox = _Stub
+    try:
+        # 答 No：名稱必須還在
+        _first_chip(page)._on_delete_clicked()
+        QApplication.instance().processEvents()
+        check("有先問", asked["n"], 1)
+        check("答 No 不刪", name in cm.get_command_names("party_invite"), True)
+
+        # 答 Yes：才真的刪
+        _Stub.answer = real.StandardButton.Yes
+        _first_chip(page)._on_delete_clicked()
+        QApplication.instance().processEvents()
+        check("答 Yes 才刪掉", name in cm.get_command_names("party_invite"), False)
+    finally:
+        mod.QMessageBox = real
+    page.deleteLater()
+
+
 def test_layout_is_a_uniform_two_column_grid():
     """所有卡片都兩兩並排，不因指令型別改變排法
 
@@ -574,6 +642,8 @@ def main():
     test_every_group_accent_passes_as_count_chip()
     test_empty_card_has_no_redundant_hint()
     test_hotkey_controls_hidden_until_edit_mode()
+    test_name_chip_hit_targets_meet_wcag()
+    test_deleting_a_name_asks_first()
     test_layout_is_a_uniform_two_column_grid()
     test_orange_is_reserved_for_cta()
     test_icon_buttons_meet_non_text_threshold()
