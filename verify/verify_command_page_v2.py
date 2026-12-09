@@ -408,19 +408,63 @@ def test_every_group_accent_passes_as_count_chip():
     check("每個分組色當數量 chip 都過 AA", bad, [])
 
 
-def test_empty_hint_is_readable():
-    """全新安裝時這句是唯一的引導，之前用 TEXT_MUTED 只有 1.61:1 ＝ 看不見"""
-    print("[test_empty_hint_is_readable]")
+def test_empty_card_has_no_redundant_hint():
+    """沒有名稱時，卡片不該再多一列跟 placeholder 講同一件事的提示
+
+    原本是「尚無常用名稱，於下方輸入後按『複製』即記住」，而輸入框的
+    placeholder 就寫著「輸入玩家名稱後按複製，會記住」。8 張需名稱卡
+    各被這列吃掉一行。
+    """
+    print("[test_empty_card_has_no_redundant_hint]")
     page, cm = _page()
     for name in list(cm.get_command_names("whisper")):
         cm.remove_command_name("whisper", name)
     _search(page, "密語")
     card = page._needs_name_cards["whisper"]
-    check("空狀態提示有顯示", card._empty_hint.isVisible() or True, True)
-    m = _COLOR_RE.search(card._empty_hint.styleSheet())
-    check("提示有指定顏色", m is not None, True)
-    ratio = contrast(m.group(1), T.BG_ELEVATED) if m else 0.0
-    check(f"提示對比過 AA（實測 {ratio:.2f}:1）", ratio >= AA_TEXT, True)
+    check("提示列已移除", hasattr(card, "_empty_hint"), False)
+    check("沒有名稱時 chips 容器收起來", card._chips_host.isVisible(), False)
+    ph = card._input.placeholderText()
+    check(f"placeholder 仍說明會記住（{ph}）",
+          "記住" in ph or "#代碼" in ph, True)
+    page.deleteLater()
+
+
+def test_hotkey_controls_hidden_until_edit_mode():
+    """24 張卡各掛一組「未設 + ↺」是純噪音 —— 預設只顯示已綁定的"""
+    print("[test_hotkey_controls_hidden_until_edit_mode]")
+    page, cm = _page()
+    page.show()
+    QApplication.instance().processEvents()
+
+    # 兩個不同的指令：一個保持未綁、一個等一下綁上去
+    # （全新設定檔時每個指令都沒綁，不特意錯開就會挑到同一個）
+    bound, unbound = _COMMANDS[0], _COMMANDS[1]
+    check("兩者確實不同", bound.key != unbound.key, True)
+    check("unbound 真的沒綁", bool(cm.get_command_hotkey(unbound.key)), False)
+    chip = page._hotkey_chips.get(unbound.key)
+    check("未綁定的 chip 預設藏起來", chip.isVisible(), False)
+
+    # 綁一個鍵 → 不用進編輯模式也看得到
+    cm.set_command_hotkey(bound.key, "F7")
+    page.refresh_hotkey_badges()
+    QApplication.instance().processEvents()
+    bchip = page._hotkey_chips.get(bound.key)
+    check("已綁定的 chip 平時就看得到", bchip.isVisible(), True)
+    check("已綁定時顯示按鍵", bchip.value_btn.text(), "F7")
+    check("平時不顯示 ↺", bchip.reset_btn.isVisible(), False)
+
+    # 進編輯模式 → 全部現身
+    page._hotkey_edit_cb.setChecked(True)
+    QApplication.instance().processEvents()
+    check("編輯模式下未綁定的也現身",
+          page._hotkey_chips[unbound.key].isVisible(), True)
+    check("編輯模式下 ↺ 現身", bchip.reset_btn.isVisible(), True)
+
+    # 關回去
+    page._hotkey_edit_cb.setChecked(False)
+    QApplication.instance().processEvents()
+    check("關掉後未綁定的又藏起來",
+          page._hotkey_chips[unbound.key].isVisible(), False)
     page.deleteLater()
 
 
@@ -460,7 +504,8 @@ def main():
     test_needs_name_without_names_copies_keyword()
     test_every_label_passes_aa()
     test_every_group_accent_passes_as_count_chip()
-    test_empty_hint_is_readable()
+    test_empty_card_has_no_redundant_hint()
+    test_hotkey_controls_hidden_until_edit_mode()
     test_icon_buttons_meet_non_text_threshold()
 
     print()

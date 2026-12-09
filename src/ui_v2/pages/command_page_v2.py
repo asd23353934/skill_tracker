@@ -49,6 +49,11 @@ needs_name 取最近使用的名稱）。
 快捷鍵觸發的複製額外彈出 `CommandCopyFlashV2`（螢幕最上層、綠底「已複製：<內容>」、
 淡入淡出自動關閉）—— 觸發當下使用者通常切在遊戲視窗，看不到主視窗裡的 in-app toast。
 
+頁首「編輯快捷鍵」勾選框控制快捷鍵設定鈕的顯示：關閉時（預設）只顯示**已綁定**的按鍵，
+未綁定的 chip 整個藏起來、已綁定的也收起 ↺；勾選後全部現身。24 張卡各掛一組「未設 + ↺」
+對多數使用者是純噪音，而且讓名稱 chip 旁邊多兩顆鈕容易點錯。這是暫時的模式、不持久化，
+每次啟動都從關閉開始。
+
 頁首「啟用快捷鍵觸發」勾選框（settings.command_hotkeys_enabled，預設開啟）是總開關：
 關閉後 HotkeyManager 比對按鍵時整個跳過指令命名空間，任何指令快捷鍵按下都不會觸發
 複製，但設定／清除快捷鍵本身不受影響，重新勾選立刻生效。
@@ -166,7 +171,7 @@ _GROUPS: list[_Group] = [
 # 攤平為單一指令清單（共用；保留向後相容）
 _COMMANDS: list[_Command] = [cmd for g in _GROUPS for cmd in g.commands]
 
-_NAME_PLACEHOLDER_GENERIC = "輸入玩家名稱後按複製"
+_NAME_PLACEHOLDER_GENERIC = "輸入玩家名稱後按複製，會記住"
 
 
 # ════════════════════════════════════════════════════════════
@@ -261,6 +266,9 @@ class _NameChip(QFrame):
         hk = self._page.get_name_hotkey(self._cmd_key, self._name)
         self._hk_chip.value_btn.setText(hk if hk else "設鍵")
         self._hk_chip.set_accent(T.YELLOW if hk else None)
+        edit = self._page.hotkey_edit_mode()
+        self._hk_chip.setVisible(edit or bool(hk))
+        self._hk_chip.reset_btn.setVisible(edit)
 
     def _on_begin_hotkey(self):
         self._page.begin_name_hotkey_capture(self._cmd_key, self._name)
@@ -365,14 +373,6 @@ class _NeedsNameCard(QFrame):
         self._chips_flow = FlowLayout(self._chips_host, margin=0, h_spacing=6, v_spacing=6)
         root.addWidget(self._chips_host)
 
-        self._empty_hint = QLabel("尚無常用名稱，於下方輸入後按「複製」即記住")
-        self._empty_hint.setTextFormat(Qt.TextFormat.PlainText)
-        # TEXT_MUTED 在卡片底(BG_ELEVATED)只有 1.61:1，等於看不見 —— 而這句
-        # 正是新使用者唯一的引導，最該被看到。改用 TEXT(6.49:1，過 WCAG AA)。
-        self._empty_hint.setStyleSheet(
-            f"color: {T.TEXT}; background: transparent; font-size: 11px;")
-        root.addWidget(self._empty_hint)
-
         # 下：新增名稱輸入 + 新增並複製鈕
         add_row = QHBoxLayout()
         add_row.setSpacing(T.S_SM)
@@ -384,6 +384,9 @@ class _NeedsNameCard(QFrame):
             f" padding: 0 8px; font-size: 13px; }}"
             f"QLineEdit:focus {{ border-color: {T.ORANGE}; }}")
         self._input.setPlaceholderText(cmd.name_hint or _NAME_PLACEHOLDER_GENERIC)
+        # 原本上面還有一列「尚無常用名稱，於下方輸入後按『複製』即記住」，
+        # 跟這個 placeholder 講的是同一件事，8 張需名稱卡各佔掉一列。
+        self._input.setToolTip("輸入後按「新增並複製」，這個名稱會記下來，下次直接點即可")
         self._input.returnPressed.connect(self._on_add_submit)
         add_row.addWidget(self._input, 1)
 
@@ -412,7 +415,7 @@ class _NeedsNameCard(QFrame):
                 _NameChip(name, self._cmd.key, self._page,
                           self._on_chip_copy, self._on_chip_delete, self._on_chip_rename)
             )
-        self._empty_hint.setVisible(not names)
+        self._chips_host.setVisible(bool(names))
         self._chips_host.setVisible(bool(names))
 
     def refresh_all_hotkeys(self):
@@ -458,6 +461,11 @@ class CommandPageV2(QWidget):
         self._copy_flash: CommandCopyFlashV2 | None = None
         # 搜尋狀態：_rebuild_list() 會用到，必須在 _build() 之前就位
         self._keyword = ""
+        # 快捷鍵編輯模式：關閉時只顯示「已綁定」的 chip，未綁定的整個藏起來。
+        # 24 張卡各掛一組「未設 + ↺」，但多數使用者只綁幾個鍵或完全不綁 ——
+        # 平時那是純噪音，還讓名稱 chip 旁邊多兩顆鈕容易點錯。
+        # 刻意不持久化：這是個暫時的模式，不是偏好設定。
+        self._hotkey_edit = False
         self._visible_cmds: list[_Command] = []
         self._build()
         if app is not None:
@@ -507,6 +515,17 @@ class CommandPageV2(QWidget):
         QShortcut(QKeySequence.StandardKey.Find, self, self._focus_search)
 
         title_row.addStretch()
+
+        self._hotkey_edit_cb = QCheckBox("編輯快捷鍵")
+        self._hotkey_edit_cb.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._hotkey_edit_cb.setToolTip(
+            "顯示每個指令／名稱的快捷鍵設定鈕；平時只顯示已綁定的按鍵")
+        self._hotkey_edit_cb.setStyleSheet(
+            f"QCheckBox {{ color: {T.TEXT}; background: transparent;"
+            f" font-size: 12px; spacing: 4px; }}"
+        )
+        self._hotkey_edit_cb.toggled.connect(self._on_toggle_hotkey_edit)
+        title_row.addWidget(self._hotkey_edit_cb)
 
         self._enabled_cb = QCheckBox("啟用快捷鍵觸發")
         self._enabled_cb.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -833,6 +852,9 @@ class CommandPageV2(QWidget):
         hotkey = cm.get_command_hotkey(cmd_key) if cm is not None else ""
         chip.value_btn.setText(hotkey if hotkey else "未設")
         chip.set_accent(T.YELLOW if hotkey else None)
+        # 非編輯模式：沒綁的整個藏起來，綁了的只顯示按鍵（↺ 收起來）
+        chip.setVisible(self._hotkey_edit or bool(hotkey))
+        chip.reset_btn.setVisible(self._hotkey_edit)
 
     def refresh_hotkey_badges(self):
         """HotkeyManager 捕捉指令快捷鍵完成後呼叫：重整所有指令層級 + 名稱層級的快捷鍵 chip
@@ -846,6 +868,15 @@ class CommandPageV2(QWidget):
         for card in self._needs_name_cards.values():
             card.refresh_all_hotkeys()
         self._refresh_hotkey_overlay()
+
+    def hotkey_edit_mode(self) -> bool:
+        """目前是否在快捷鍵編輯模式（_NameChip 建構時要問）"""
+        return self._hotkey_edit
+
+    def _on_toggle_hotkey_edit(self, on: bool):
+        """切換編輯模式：重整所有 chip 的顯示（含名稱層級與小窗）"""
+        self._hotkey_edit = bool(on)
+        self.refresh_hotkey_badges()
 
     def _begin_hotkey_capture(self, cmd: _Command):
         hm = getattr(self.app, "hotkey_manager", None)
