@@ -1,10 +1,25 @@
 # 開發與打包用工具（app 執行不需要，但發布一定要）：
 #   pip install -r requirements.txt -r requirements-dev.txt
 #
-# 一律鎖死版本：
-#   ruff        不同版本的規則判定會變，兩台電腦要檢查出一樣的結果
-#   pyinstaller hook 與 bootloader 版本直接決定產物內容，浮動等於產物浮動
-#   pytest      測試結果要能在不同機器上重現
+# 一律鎖死版本（含傳遞依賴，理由見 requirements.txt 檔頭）：
+#   ruff                      不同版本的規則判定會變，兩台電腦要檢查出一樣的結果
+#   pyinstaller               hook 與 bootloader 版本直接決定產物內容
+#   pyinstaller-hooks-contrib 決定哪些套件被收進產物 —— numpy 就是被它的 PIL hook 帶進來的
+#   pytest                    測試結果要能在不同機器上重現
+
+# ── 直接依賴 ──
 ruff==0.17.6
 pyinstaller==6.17.0
 pytest==9.1.1
+
+# ── 傳遞依賴（上面那些要求的，不要手動加減）──
+altgraph==0.17.5
+colorama==0.4.6
+iniconfig==2.3.1
+packaging==26.4
+pefile==2024.8.26
+pluggy==1.7.0
+Pygments==2.21.0
+pyinstaller-hooks-contrib==2026.11
+pywin32-ctypes==0.2.3
+setuptools==84.2.1

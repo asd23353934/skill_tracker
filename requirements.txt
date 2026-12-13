@@ -1,13 +1,33 @@
-# 執行期依賴 —— 版本鎖死（== 不是 >=）
+# 執行期依賴 —— 版本全部鎖死（== 不是 >=），連傳遞依賴一起鎖
 #
 # 為什麼鎖死：產物裡夾帶哪些函式庫，取決於打包當下環境裡裝了什麼。
 # 用 >= 的話同一支程式隔幾天再打一次，夾帶的版本就不一樣，沒有人決定過
 # （v4.20.1 對前一版就少了 58 個檔、多了 37 個，全是被動升級造成的）。
 #
-# 升級流程：改這裡的版本 → 重建 venv → 跑 tests/ 與 verify/ → 再發布。
-# 不要在 venv 裡 pip install 其他東西：PyInstaller 的 hook 會把環境裡
-# 無關的套件也收進產物（v4.20.1 就這樣夾帶了 25.8 MB 的 numpy）。
+# 為什麼連傳遞依賴也鎖：只鎖直接依賴的話，certifi / urllib3 這些還是跟著
+# 「你哪一天建的 venv」走。打包工具那邊更要緊 —— pyinstaller-hooks-contrib
+# 就是決定哪些套件會被收進產物的那份 hook 集合，它浮動等於防線最關鍵的一環沒鎖。
+#
+# 傳遞依賴那段怎麼重新產生（升級直接依賴後才需要）：
+#   1. 暫時只留「直接依賴」那幾行
+#   2. python -m venv .venv-tmp && .venv-tmp\Scripts\pip install -r requirements.txt
+#   3. pip freeze 的結果就是新的閉包，抄回下面
+#
+# ⚠️ certifi 是 CA 憑證包，鎖死等於憑證清單凍結。更新檢查要連 GitHub API，
+#    長期不帶新有一天會連不上 —— 升級套件時記得把它一起更新。
+
+# ── 直接依賴 ──
 pynput==1.7.6
 Pillow==12.2.0
 requests==2.32.5
 PySide6==6.10.2
+
+# ── 傳遞依賴（上面那些要求的，不要手動加減）──
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.22
+PySide6_Addons==6.10.2
+PySide6_Essentials==6.10.2
+shiboken6==6.10.2
+six==1.17.0
+urllib3==2.8.0
