@@ -11,7 +11,7 @@
 生成的 config_user.json 就被打包進 ZIP，使用者一更新設定全被覆蓋成預設值。
 
 流程：
-    1. 前置檢查      資源齊全、.ps1 帶 BOM、沒有殘留備份檔、ruff 慣例檢查
+    1. 前置檢查      打包環境乾淨、資源齊全、.ps1 帶 BOM、沒有殘留備份檔、ruff 慣例檢查
     2. strip config  config.json 的 user 可變區重設為出廠預設
     3. build         PyInstaller
     4. restore       還原 config.json（**保證執行**，build 失敗也會還原）
@@ -24,6 +24,7 @@
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 
@@ -37,6 +38,11 @@ except Exception:
 os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 
 from zip_release import is_user_data  # noqa: E402
+
+REQUIREMENTS = ("requirements.txt", "requirements-dev.txt")
+_DIST_NAME = re.compile(r"^[A-Za-z0-9._-]+")
+# venv 本來就會有、不算「多裝的東西」
+_ENV_BASELINE = frozenset({"pip", "setuptools", "wheel", "pkg-resources"})
 
 STRIP_SCRIPT = os.path.join("scripts", "strip_config_for_release.py")
 CONFIG_BACKUP = "config.json.dev_backup"
@@ -149,6 +155,118 @@ def check_dist_user_data() -> bool:
     return True
 
 
+def _canon(name: str) -> str:
+    """套件名正規化（PyPI 視大小寫與 _ / - 為同一個名字）"""
+    return name.lower().replace("_", "-")
+
+
+def _read_pins(path: str) -> tuple[dict[str, str], list[str]]:
+    """讀 requirements 檔，回傳 ({套件: 鎖定版本}, 沒鎖死的行)"""
+    pins: dict[str, str] = {}
+    unpinned: list[str] = []
+    with open(path, encoding="utf-8") as handle:
+        for raw in handle:
+            line = raw.split("#", 1)[0].strip()
+            if not line:
+                continue
+            if "==" not in line:
+                unpinned.append(line)
+                continue
+            name, _, wanted = line.partition("==")
+            pins[_canon(name)] = wanted.strip()
+    return pins, unpinned
+
+
+def _declared_closure(roots: list[str]) -> set[str]:
+    """roots 及其宣告的依賴（寬鬆取法：不評估 marker，寧可多算不可少算）"""
+    from importlib.metadata import distributions
+
+    by_name = {}
+    for dist in distributions():
+        name = dist.metadata["Name"]
+        if name:
+            by_name[_canon(name)] = dist
+
+    closure: set[str] = set()
+    stack = list(roots)
+    while stack:
+        key = _canon(stack.pop())
+        if key in closure:
+            continue
+        closure.add(key)
+        dist = by_name.get(key)
+        if dist is None:
+            continue
+        for requirement in (dist.requires or []):
+            match = _DIST_NAME.match(requirement)
+            if match:
+                stack.append(match.group(0))
+    return closure
+
+
+def check_build_env() -> bool:
+    """打包必須在乾淨 venv 裡跑，且已裝版本與 requirements 鎖定值相符
+
+    v4.20.1 的教訓：那次是從裝了 112 個套件的全域環境打包，PyInstaller 的
+    PIL hook 把跟本專案毫無關係的 numpy（其他專案裝的）收進產物，解壓後佔
+    25.8 MB。numpy 不在本專案任何依賴鏈上 —— 所以光把 requirements 改成
+    == 擋不住這種夾帶，擋得住的只有「環境裡根本沒有那個套件」。
+    """
+    from importlib.metadata import PackageNotFoundError, version
+
+    if sys.prefix == sys.base_prefix:
+        print("  ❌ 不是在 venv 裡跑 —— 全域環境裝的套件會被 PyInstaller 夾帶進產物")
+        print("     建立乾淨環境後再發布：")
+        print("       python -m venv .venv")
+        print("       .venv\\Scripts\\activate")
+        print("       pip install -r requirements.txt -r requirements-dev.txt")
+        return False
+
+    pins: dict[str, str] = {}
+    problems: list[str] = []
+    for path in REQUIREMENTS:
+        if not os.path.isfile(path):
+            problems.append(f"找不到 {path}")
+            continue
+        found, unpinned = _read_pins(path)
+        pins.update(found)
+        for line in unpinned:
+            problems.append(f"{path} 的「{line}」沒有用 == 鎖死")
+
+    for name, wanted in sorted(pins.items()):
+        try:
+            actual = version(name)
+        except PackageNotFoundError:
+            problems.append(f"{name} 沒安裝（鎖定 {wanted}）")
+            continue
+        if actual != wanted:
+            problems.append(f"{name} 裝的是 {actual}，鎖定 {wanted}")
+
+    if problems:
+        print("  ❌ 打包環境與 requirements 不符：")
+        for problem in problems:
+            print(f"      {problem}")
+        print("     同步環境：pip install -r requirements.txt -r requirements-dev.txt")
+        return False
+
+    print(f"  ✅ venv 環境與 requirements 相符（{len(pins)} 個鎖定套件）")
+
+    # 多裝的套件只警告不擋：可能是臨時除錯裝的，但它們會被 hook 夾帶進產物
+    from importlib.metadata import distributions
+
+    installed = {
+        _canon(dist.metadata["Name"])
+        for dist in distributions()
+        if dist.metadata["Name"]
+    }
+    extras = sorted(installed - _declared_closure(list(pins)) - _ENV_BASELINE)
+    if extras:
+        print(f"  ⚠️  venv 裡有 {len(extras)} 個 requirements 沒宣告的套件，可能被夾帶進產物：")
+        print(f"      {', '.join(extras)}")
+
+    return True
+
+
 def check_ruff() -> bool:
     """程式碼慣例檢查（規則在 pyproject.toml）
 
@@ -182,6 +300,7 @@ def preflight() -> bool:
     print("=" * 55)
 
     checks = {
+        "打包環境":       check_build_env(),
         "images/":        check_images(),
         "icon.ico":       check_icon(),
         ".ps1 BOM":       check_ps1_bom(),

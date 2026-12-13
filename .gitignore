@@ -4,6 +4,10 @@ __pycache__/
 *.pyo
 .pytest_cache/
 
+# 打包用的乾淨環境（release.py 的前置檢查要求在 venv 裡跑）
+.venv/
+venv/
+
 # PyInstaller
 build/
 dist/

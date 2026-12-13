@@ -1,3 +1,10 @@
-# 開發用工具（打包不需要）：pip install -r requirements-dev.txt
-# 鎖死版本：ruff 不同版本的規則判定會變，兩台電腦要檢查出一樣的結果
+# 開發與打包用工具（app 執行不需要，但發布一定要）：
+#   pip install -r requirements.txt -r requirements-dev.txt
+#
+# 一律鎖死版本：
+#   ruff        不同版本的規則判定會變，兩台電腦要檢查出一樣的結果
+#   pyinstaller hook 與 bootloader 版本直接決定產物內容，浮動等於產物浮動
+#   pytest      測試結果要能在不同機器上重現
 ruff==0.17.6
+pyinstaller==6.17.0
+pytest==9.1.1

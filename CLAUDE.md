@@ -11,11 +11,15 @@
 | 項目 | 版本 | 備註 |
 |------|------|------|
 | Python | 3.10+ | 用新型別語法（`list[T]` / `X \| None`） |
-| PySide6 | ≥ 6.7.0 | GUI 主框架 |
-| Pillow | ≥ 11.0.0 | 圖片處理 |
-| requests | ≥ 2.31.0 | 僅用於更新檢查（同步即可） |
+| PySide6 | 6.10.2 | GUI 主框架 |
+| Pillow | 12.2.0 | 圖片處理 |
+| requests | 2.32.5 | 僅用於更新檢查（同步即可） |
 | pynput | 1.7.6 | 全域鍵盤監聽（daemon thread） |
-| 打包 | PyInstaller | `skill_tracker.spec` |
+| 打包 | PyInstaller 6.17.0 | `skill_tracker.spec`；**必須在乾淨 venv 裡打包**，見 `docs/RELEASE.md` |
+
+版本全部用 `==` 鎖死（含 ruff / pyinstaller / pytest）。要升級就改 requirements
+再重建 venv，不要在 venv 裡 `pip install` 別的套件 —— PyInstaller 的 hook 會把環境裡
+無關的套件也收進產物。
 
 ## 與 dev-notes 的差異 / 限制
 

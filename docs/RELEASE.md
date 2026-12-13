@@ -1,5 +1,23 @@
 # 版本管理與發布
 
+## 打包環境 — 必須是乾淨 venv
+
+`release.py` 的第一道前置檢查就是這個，不在 venv 裡會直接擋下。第一次設定：
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt -r requirements-dev.txt
+```
+
+兩個 requirements 檔的版本**全部用 `==` 鎖死**，所以這個環境在哪台機器重建都一樣。
+升級套件的流程是：改 requirements 的版本 → 重建 venv → 跑 `tests/` 與 `verify/` → 再發布。
+
+**不要在這個 venv 裡 `pip install` 別的東西。** PyInstaller 的 hook 會掃環境裡裝了什麼，
+把它判斷「可能用得到」的套件一併收進產物 —— 跟本專案有沒有 import 無關。
+v4.20.1 就是從裝了 112 個套件的全域環境打包，夾帶了解壓後 25.8 MB 的 numpy
+（別的專案裝的，本專案一行都沒 import）。前置檢查會列出 requirements 沒宣告的套件當警告。
+
 ## 發布 — 只有一條路
 
 ```bash
@@ -21,7 +39,7 @@ python bump_version.py
 
 | 步驟 | 內容 |
 |------|------|
-| 1. 前置檢查 | images/ 有圖示、icon.ico 存在、**所有 .ps1 帶 UTF-8 BOM**、沒有殘留的 `config.json.dev_backup`、列出 dist/ 內待排除的使用者資料、**ruff 慣例檢查**（沒裝 ruff 也算失敗） |
+| 1. 前置檢查 | **在 venv 裡且套件版本與 requirements 相符**、images/ 有圖示、icon.ico 存在、**所有 .ps1 帶 UTF-8 BOM**、沒有殘留的 `config.json.dev_backup`、列出 dist/ 內待排除的使用者資料、**ruff 慣例檢查**（沒裝 ruff 也算失敗） |
 | 2. strip | `config.json` 的 user 可變區重設為出廠預設並加上 `_user_data_stripped` 標記 |
 | 3. build | `pyinstaller skill_tracker.spec` |
 | 4. restore | 還原 `config.json` —— 放在 `finally`，**build 失敗也一定會還原** |
