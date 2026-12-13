@@ -60,6 +60,12 @@ a = Analysis(
         'tkinter',
         '_tkinter',
         'pygame',
+        # numpy：本專案一行都沒有 import，是 PyInstaller 的 PIL hook 自動帶進來的
+        # （Pillow 對 numpy 的選用整合）。帶進來解壓後佔 25.8 MB（numpy + numpy.libs），
+        # 而且它是 _internal/ 的散檔 —— 自動更新只覆寫不刪檔，留在使用者機器上就清不掉。
+        # 實測擋掉 numpy 後 168 張技能圖解碼、倒數小窗的 PIL overlay 繪製都正常
+        # （只用到 Image.open / convert / resize / tobytes，不走 numpy 轉換路徑）。
+        'numpy',
     ],
     noarchive=False,
 )
