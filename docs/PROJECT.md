@@ -83,7 +83,7 @@ src/ui/                  # V1/V2 共用控制層（V1 已下架；保留共用�
   app_core.py            # AppCoreMixin — 提供 V2AppContext 的 domain backing
                          #   技能互動 + profile CRUD + apply_settings + switch_profile + delegates
   dispatcher.py          # Dispatcher — 跨執行緒安全的回呼排程
-  skill_pixmap_cache.py  # 技能 QPixmap 多尺寸預載快取
+  skill_pixmap_cache.py  # 技能 QPixmap 多尺寸快取（lazy 解碼）
   hotkey_manager.py      # pynput 鍵盤監聽 / 快捷鍵綁定
   window_manager.py      # 浮動技能視窗生命週期 / 固定順序多排排列（顯示中的小窗依技能頁順序〔含拖曳排序〕緊密排列，
                          #   關閉後往前補位；行距＝小窗實際高度）/ 滑鼠穿透與 Ctrl+Shift 輪詢
@@ -155,7 +155,7 @@ docs/DESIGN_V2.md        # V2 設計規範（顏色、間距、元件契約）
 - 浮動視窗使用 `QWidget` + `Qt.FramelessWindowHint` + `Qt.WindowStaysOnTopHint`
 - 透明背景：`setAttribute(Qt.WA_TranslucentBackground)` + 圓角 QSS
 - PySide6 Qt override 方法（如 `paintEvent`）需加 `# noqa: N802` 抑制 PEP 8 警告
-- 圖片快取：`SkillPixmapCache` 啟動時載入所有技能圖片，預生多種尺寸（技能視窗用大、卡片用小、V2 用中）
+- 圖片快取：`SkillPixmapCache` 是 **lazy** 的 —— 啟動只索引檔名、不開檔；首次對某技能取圖才解碼，一次解出四種尺寸（主 UI 50 / 小圖示 28 / 倒數視窗 64 / 技能卡 36，數字是外框邊長，圖等比縮放不壓成正方形）。`preload_all()` 只給測試用，正常啟動不會呼叫
 - 新增技能只需在 `config.json` 加入資料 + 放入對應圖片檔到 `images/`
 - 新增頁面請在 `src/ui_v2/pages/` 建立
 - 新增對話框請繼承 `src/ui_v2/dialogs/base_dialog_v2.py`
