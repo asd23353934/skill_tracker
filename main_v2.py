@@ -334,12 +334,16 @@ class PreviewWindow(QMainWindow):
     # 無邊框視窗 Resize（QApplication 全域事件過濾 + startSystemResize）
     # --------------------------------------------------
     def eventFilter(self, obj, event):
-        if not isinstance(obj, QWidget):
+        # 判斷順序刻意是「先事件型別、後物件歸屬」，不要調回來：
+        # 這顆 filter 裝在 QApplication 上（見 __init__），全 app 每一個事件都會進來
+        # —— 啟動建 168 張技能卡時實測被呼叫 144,483 次。先用整數比較短路掉無關事件，
+        # 才不會每個事件都先付 isinstance 與 QWidget.window() 兩次 Qt 往返。
+        etype = event.type()
+        if etype != QEvent.Type.MouseMove and etype != QEvent.Type.MouseButtonPress:
             return super().eventFilter(obj, event)
-        if obj.window() is not self:
+        if not isinstance(obj, QWidget) or obj.window() is not self:
             return super().eventFilter(obj, event)
 
-        etype = event.type()
         if etype == QEvent.Type.MouseMove:
             try:
                 lp = self.mapFromGlobal(event.globalPosition().toPoint())
