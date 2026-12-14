@@ -7,6 +7,7 @@
 
 讀取：
 - skill_manager.get_skill(id) 取得名稱/元資料
+- 外觀（名稱 / 圖片）：顯示現值 + 「修改」開 SkillAppearanceDialogV2（全域，所有配置共用）
 - 提前秒數：app.skill_alert_seconds_overrides.get(id) / app.alert_before_seconds
 - 完成音效：app.skill_sound_overrides.get(id) / app.global_sound
 - 提前音效：app.skill_alert_sound_overrides.get(id) / app.global_alert_sound
@@ -33,7 +34,7 @@ import os
 
 from PySide6.QtWidgets import (
     QHBoxLayout, QVBoxLayout, QLabel, QSpinBox, QCheckBox, QPushButton,
-    QFileDialog, QRadioButton, QButtonGroup, QLineEdit,
+    QDialog, QFileDialog, QRadioButton, QButtonGroup, QLineEdit,
 )
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPainter
@@ -41,6 +42,7 @@ from PySide6.QtGui import QPainter
 from src.ui_v2.theme_v2 import V2Theme as T
 from src.ui_v2.components import ArrowComboBox
 from src.ui_v2.dialogs.base_dialog_v2 import BaseDialogV2
+from src.ui_v2.dialogs.skill_appearance_dialog_v2 import SkillAppearanceDialogV2
 from src.ui_v2.lucide import lucide_pixmap
 from src.domain.services import MUTE_SENTINEL
 
@@ -87,7 +89,7 @@ class SkillDetailDialogV2(BaseDialogV2):
         self._build_sound_options()
 
         super().__init__(parent, title=f"技能設定 — {skill_name}",
-                         width=460, height=650)
+                         width=460, height=710)
         self._build_body()
         self._build_footer()
 
@@ -147,6 +149,25 @@ class SkillDetailDialogV2(BaseDialogV2):
         L = self.body_layout()
         app = self.app
         sid = self.skill_id
+
+        # ── 外觀（全域；與這個 dialog 其他欄位不同，不隨配置走）──
+        L.addWidget(self._section_label("外觀"))
+        appearance = QHBoxLayout()
+        appearance.setSpacing(T.S_SM)
+        self._appearance_lbl = self._caption("")
+        appearance.addWidget(self._appearance_lbl)
+        appearance.addStretch()
+        # 一般按鈕而非 ghost：ghost 未 hover 時完全透明，當入口找不到
+        edit_btn = QPushButton("修改名稱與圖片")
+        edit_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        edit_btn.setFixedHeight(T.BTN_H)
+        edit_btn.setToolTip("名稱與圖片所有配置共用")
+        edit_btn.clicked.connect(self._open_appearance)
+        appearance.addWidget(edit_btn)
+        L.addLayout(appearance)
+        self._sync_appearance_label()
+
+        L.addSpacing(T.S_SM)
 
         # ── 提前提示 ──
         L.addWidget(self._section_label("提前提示"))
@@ -229,6 +250,24 @@ class SkillDetailDialogV2(BaseDialogV2):
         L.addLayout(auto)
 
         L.addStretch()
+
+    # --------------------------------------------------
+    # 外觀（委派給 SkillAppearanceDialogV2；本 dialog 只顯示現值）
+    # --------------------------------------------------
+    def _sync_appearance_label(self):
+        """更新「目前名稱（自訂圖片）」那行說明"""
+        name = (self._meta.get("name") or self.skill_id or "").strip()
+        custom = "，自訂圖片" if self._meta.get("icon_custom") else ""
+        self._appearance_lbl.setText(f"{name}{custom}（所有配置共用）")
+
+    def _open_appearance(self):
+        dlg = SkillAppearanceDialogV2(self, self.app, self.skill_id)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        # _meta 與 SkillLoader 是同一個 dict，改完直接反映；標題與說明自己補上
+        self._sync_appearance_label()
+        name = self._meta.get("name") or self.skill_id or "技能"
+        self.set_title(f"技能設定 — {name}")
 
     # --------------------------------------------------
     # 底部

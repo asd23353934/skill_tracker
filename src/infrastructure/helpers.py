@@ -9,6 +9,20 @@ import sys
 import tempfile
 
 
+# ── Windows 檔名安全（ConfigManager 的配置檔名 / skill_icon_store 的圖示檔名共用）──
+# 放這裡是因為兩邊都要同一份清單，而這個模組是它們共同的最底層依賴。
+
+# Windows 保留檔名（含副檔名也視為保留；含 COM0 / LPT0）
+RESERVED_WINDOWS_NAMES = frozenset({
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(10)),
+    *(f"LPT{i}" for i in range(10)),
+})
+
+# Windows 不允許作為檔名一部分的字元（/ \ 另行檢查，因為同時是 path traversal）
+BAD_FILENAME_CHARS = frozenset('<>:"|?*')
+
+
 def atomic_write_json(path: str, data) -> None:
     """原子寫 JSON：tempfile + os.replace，避免寫到一半留半截檔。
 
@@ -56,6 +70,25 @@ def user_data_path(relative_path):
     return os.path.join(base, relative_path)
 
 
+# 使用者自訂技能圖示的目錄名（exe 同層；USER_DATA_DIRS 內同名）
+CUSTOM_ICON_DIRNAME = "skill_icons"
+
+
+def custom_icon_path(filename: str) -> str:
+    """使用者自訂技能圖示的完整路徑（exe 同層的 skill_icons/）
+
+    靜態圖示走 `resource_path("images/...")`（在 `_internal/`，更新時被 ZIP 覆寫），
+    自訂圖示**必須**在 exe 同層才不會被更新洗掉 —— 與 profiles/ 同一個理由。
+
+    Args:
+        filename: 檔名（不含目錄；呼叫端負責確認無路徑分隔符）
+
+    Returns:
+        絕對路徑字串
+    """
+    return user_data_path(os.path.join(CUSTOM_ICON_DIRNAME, filename))
+
+
 # ── 使用者可變資料清單（單一來源）──
 # 定義在 user_data_path() 旁邊，因為這裡是產生這些路徑的唯一地方。
 #
@@ -76,6 +109,7 @@ USER_DATA_FILES = frozenset({
 USER_DATA_DIRS = frozenset({
     "profiles",                     # ConfigManager：使用者配置檔
     "potion_saves",                 # ConfigManager：練功水錢存檔
+    CUSTOM_ICON_DIRNAME,            # 使用者自訂技能圖示（skill_icon_store 寫入）
     "mapleworld",                   # 資源中心（已移除）：舊版掃描出的資源圖，
                                     #   開發機 images/mapleworld/ 可達數百 MB，
                                     #   規則**不可**跟著功能一起刪 —— 留著擋打包

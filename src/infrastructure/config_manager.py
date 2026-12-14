@@ -8,20 +8,11 @@ import logging
 import os
 import shutil
 
-from src.infrastructure.helpers import atomic_write_json, user_data_path
+from src.infrastructure.helpers import (
+    BAD_FILENAME_CHARS, RESERVED_WINDOWS_NAMES, atomic_write_json, user_data_path,
+)
 
 logger = logging.getLogger(__name__)
-
-
-# Windows 保留檔名（含副檔名也視為保留；含 COM0 / LPT0）
-_RESERVED_WINDOWS_NAMES = frozenset({
-    "CON", "PRN", "AUX", "NUL",
-    *(f"COM{i}" for i in range(10)),
-    *(f"LPT{i}" for i in range(10)),
-})
-
-# Windows 不允許作為檔名一部分的字元（除了 / \ 已在 path traversal 檢查擋掉）
-_BAD_FILENAME_CHARS = frozenset('<>:"|?*')
 
 # 檔名長度上限（NTFS 單一 component 限 255；保留 .json 副檔名 + 安全 buffer）
 _MAX_FILENAME_LEN = 200
@@ -78,6 +69,8 @@ class ConfigManager:
         "last_seen_version":    "",                    # 看過「這次更新」的版本；"" = 全新安裝
         "skill_voice_texts":       {},                 # 技能自訂語音（完成）：skill_id → 文字
         "skill_alert_voice_texts": {},                 # 技能自訂語音（提前提示）：skill_id → 文字
+        "skill_name_overrides":    {},                 # 技能自訂名稱：skill_id → 名稱
+        "skill_icon_overrides":    {},                 # 技能自訂圖示：skill_id → skill_icons/ 內的檔名
         "item_prices":          {},                    # 收支頁單價記憶：item_id → 單價
         "training_level":       0,                     # 藥水挑選器的練功等級門檻（0 = 未設定）
         "current_profile":      "預設配置",
@@ -126,6 +119,14 @@ class ConfigManager:
         # 分離出 skills 和 items（只讀，不會被保存）
         self.initial_skills = self.config.get('skills', [])
         self.initial_items = self.config.get('items', [])
+        # 覆寫是就地改寫元資料，套下去之前先記住出廠值（「還原預設」要用）
+        self._factory_appearance = {
+            entry['id']: (entry.get('name', ''), entry.get('icon', ''))
+            for entry in list(self.initial_skills) + list(self.initial_items)
+            if entry.get('id')
+        }
+        # 使用者自訂名稱 / 圖示（全域）就地套到元資料上，讓下游一律讀到生效後的值
+        self._apply_appearance_overrides()
 
         self.profiles_dir = self._user_path('profiles')
         self._ensure_profiles_dir()
@@ -430,6 +431,101 @@ class ConfigManager:
             texts.pop(skill_id, None)
         self.set_settings(self._voice_texts_key(alert), texts)
         self.save()
+
+    # ── 技能外觀覆寫（settings.skill_name_overrides / skill_icon_overrides）──
+    #
+    # 全域、跨配置：改一次所有配置都跟著變（刻意不放 profiles/ —— 名稱與圖示是
+    # 「這個技能長什麼樣」，不是「這份配置怎麼用它」）。
+    #
+    # 靜態區（config.json 的 skills / items）保持唯讀不動；覆寫在
+    # `_apply_appearance_overrides()` 套到 initial_skills / initial_items 上，
+    # SkillLoader 與 SkillRepository 都從那裡取資料，因此兩邊自動一致。
+
+    SKILL_NAME_MAX_LEN = 12          # 自訂名稱上限（原始資料最長 9 字）
+
+    def get_skill_name_overrides(self) -> dict[str, str]:
+        """技能自訂名稱 { skill_id: 名稱 }；格式不對或空白的項目一律丟棄"""
+        raw = self.get_settings('skill_name_overrides')
+        if not isinstance(raw, dict):
+            return {}
+        return {
+            sid: name.strip()[:self.SKILL_NAME_MAX_LEN]
+            for sid, name in raw.items()
+            if isinstance(sid, str) and sid
+            and isinstance(name, str) and name.strip()
+        }
+
+    def get_skill_icon_overrides(self) -> dict[str, str]:
+        """技能自訂圖示 { skill_id: 檔名 }；檔名帶路徑成分的項目一律丟棄
+
+        值是 `skill_icons/` 內的純檔名。磁碟上的 config_user.json 使用者改得到，
+        所以這裡也擋 path traversal —— 與 SkillPixmapCache 同一個理由。
+        """
+        raw = self.get_settings('skill_icon_overrides')
+        if not isinstance(raw, dict):
+            return {}
+        out: dict[str, str] = {}
+        for sid, filename in raw.items():
+            if not (isinstance(sid, str) and sid and isinstance(filename, str)):
+                continue
+            name = filename.strip()
+            if not name or os.path.basename(name) != name or name in ('.', '..'):
+                continue
+            out[sid] = name
+        return out
+
+    def set_skill_name_override(self, skill_id: str, name: str) -> None:
+        """設定某技能的自訂名稱；空字串＝移除（回到 config.json 的原始名稱）"""
+        overrides = self.get_skill_name_overrides()
+        name = (name or "").strip()[:self.SKILL_NAME_MAX_LEN]
+        if name:
+            overrides[skill_id] = name
+        else:
+            overrides.pop(skill_id, None)
+        self.set_settings('skill_name_overrides', overrides)
+        self.save()
+
+    def set_skill_icon_override(self, skill_id: str, filename: str) -> None:
+        """設定某技能的自訂圖示檔名；空字串＝移除（回到 images/ 的原始圖示）"""
+        overrides = self.get_skill_icon_overrides()
+        filename = (filename or "").strip()
+        if filename:
+            overrides[skill_id] = filename
+        else:
+            overrides.pop(skill_id, None)
+        self.set_settings('skill_icon_overrides', overrides)
+        self.save()
+
+    def get_factory_appearance(self, skill_id: str) -> tuple[str, str]:
+        """config.json 內的原始 (名稱, 圖示檔名)；查無此技能回 ("", "")
+
+        覆寫是就地改寫元資料，所以生效後再從元資料是讀不到原始值的 ——
+        「還原預設」一律從這份啟動時的快照取。
+        """
+        return self._factory_appearance.get(skill_id, ("", ""))
+
+    def _apply_appearance_overrides(self) -> None:
+        """把自訂名稱 / 圖示套到 initial_skills / initial_items 的元資料上。
+
+        就地改寫 dict（`self.config['skills']` 的同一批物件）—— `save()` 只寫
+        config_user.json，config.json 的磁碟內容不受影響。
+
+        自訂圖示會多帶一個 `icon_custom: True`，讓 SkillPixmapCache 知道該去
+        `skill_icons/` 而不是 `images/` 找檔。
+        """
+        names = self.get_skill_name_overrides()
+        icons = self.get_skill_icon_overrides()
+        if not names and not icons:
+            return
+        for entry in list(self.initial_skills) + list(self.initial_items):
+            sid = entry.get('id')
+            if not sid:
+                continue
+            if sid in names:
+                entry['name'] = names[sid]
+            if sid in icons:
+                entry['icon'] = icons[sid]
+                entry['icon_custom'] = True
 
     # ── 練功等級（settings.training_level）────────────────────
 
@@ -743,12 +839,12 @@ class ConfigManager:
             return False
         if name[-1] in (" ", "."):
             return False
-        if any(c in _BAD_FILENAME_CHARS for c in name):
+        if any(c in BAD_FILENAME_CHARS for c in name):
             return False
         if any(ord(c) < 0x20 for c in name):
             return False
         stem = name.split(".", 1)[0].upper()
-        if stem in _RESERVED_WINDOWS_NAMES:
+        if stem in RESERVED_WINDOWS_NAMES:
             return False
         return True
 
@@ -853,6 +949,44 @@ class ConfigManager:
             logger.exception("rename_profile: 重命名失敗 %r → %r", old_name, new_name)
             return False
     
+    def retarget_profile_sounds(self, mapping: dict[str, str],
+                                skip: str | None = None) -> int:
+        """把所有配置檔裡的音效覆寫檔名依 mapping 換掉
+
+        技能改名用：「念名稱」模式在某些情況下會把 `tts_{名稱}.wav` 明確寫進配置
+        （見 SkillDetailDialogV2._save_sound_mode），改名後那些值仍指向舊名稱的
+        語音檔 —— 不換的話那份配置會繼續念舊名字。名稱是全域的，所以每份配置都要跟。
+
+        Args:
+            mapping: { 舊檔名: 新檔名 }
+            skip:    要跳過的配置名（當前配置由呼叫端改記憶體內的狀態再存檔，
+                     這裡再寫一次會蓋掉它尚未存檔的其他變更）
+
+        Returns:
+            實際改寫的配置檔數量
+        """
+        if not mapping:
+            return 0
+        changed = 0
+        for name in self.list_profiles():
+            if name == skip:
+                continue
+            data = self.load_profile(name)
+            if not data:
+                continue
+            dirty = False
+            for key in ('sound_overrides', 'alert_sound_overrides'):
+                overrides = data.get(key)
+                if not isinstance(overrides, dict):
+                    continue
+                for sid, filename in list(overrides.items()):
+                    if filename in mapping:
+                        overrides[sid] = mapping[filename]
+                        dirty = True
+            if dirty and self.save_profile(name, data):
+                changed += 1
+        return changed
+
     def get_current_profile(self):
         """獲取當前配置名稱"""
         return self.get_settings('current_profile', '預設配置')

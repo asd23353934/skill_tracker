@@ -94,11 +94,16 @@ def _redirect_user_data(tmp_dir: str) -> None:
     只要在建 `ConfigManager` 之前做。
 
     `ConfigManager` 一處就涵蓋 config_user.json / profiles/ / potion_saves/ /
-    potion_autosave.json（全部走它的 `_user_path`）。
+    potion_autosave.json（全部走它的 `_user_path`）。自訂技能圖示（skill_icons/）
+    不走 ConfigManager，而是 `helpers.custom_icon_path()` —— 那支在 helpers 內部
+    呼叫 `user_data_path`，所以要改綁 helpers 上的名字。
     """
     import src.infrastructure.config_manager as config_manager_mod
+    import src.infrastructure.helpers as helpers_mod
 
-    config_manager_mod.user_data_path = lambda rel="": os.path.join(tmp_dir, rel)
+    redirect = lambda rel="": os.path.join(tmp_dir, rel)  # noqa: E731
+    config_manager_mod.user_data_path = redirect
+    helpers_mod.user_data_path = redirect
 
     # 開發模式下 config.json 與開發者自己的 user 資料同層，`ConfigManager` 會把那裡
     # 當「舊位置」整包複製到 user_dir（打包版升級用的 legacy 遷移，見 v4.10.2 事故）。

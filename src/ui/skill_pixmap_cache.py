@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from PIL import Image
 from PySide6.QtGui import QImage, QPixmap
 
-from src.infrastructure.helpers import resource_path
+from src.infrastructure.helpers import custom_icon_path, resource_path
 
 if TYPE_CHECKING:
     from src.infrastructure.skill_loader import SkillLoader
@@ -60,6 +60,23 @@ def _pil_to_qpixmap(pil_img: Image.Image) -> QPixmap:
     qimg = QImage(data, pil_img.width, pil_img.height,
                   QImage.Format.Format_RGBA8888)
     return QPixmap.fromImage(qimg)
+
+
+def load_pixmap(path: str | None, size: int) -> QPixmap | None:
+    """讀一個圖檔並等比縮到最長邊 size 的 QPixmap；讀不到 / 解不開回 None
+
+    給「不在快取裡」的場合用（外觀對話框要預覽使用者剛挑的圖、要並排顯示出廠
+    圖示）。走 Pillow 而非 QPixmap(path)：WebP 之類要靠 Qt 的 image plugin，
+    打包後不保證帶得齊，而 images/ 下本來就有 .webp。
+    """
+    if not path:
+        return None
+    try:
+        with Image.open(path) as src:
+            img = _fit(src.convert("RGBA"), size)
+        return _pil_to_qpixmap(img)
+    except Exception:
+        return None
 
 
 class _LazyPixmapDict:
@@ -126,22 +143,49 @@ class SkillPixmapCache:
 
         self._index_all_paths()
 
-    def _index_all_paths(self) -> None:
-        """只登錄檔案路徑，不開檔；開檔留給 lazy load。
+    @staticmethod
+    def resolve_icon_path(skill_data: dict) -> str | None:
+        """技能元資料 → 圖示檔完整路徑；檔名不安全時回 None
+
+        `icon_custom` 為真＝使用者自訂圖示，檔案在 exe 同層的 `skill_icons/`；
+        否則是出廠圖示，在打包資源的 `images/`（見 ConfigManager 的外觀覆寫）。
 
         config.json 雖屬靜態唯讀區，但 file 在 disk 上同 user 仍可竄改。
         防 path traversal — reject `..` / 路徑分隔符 / Windows 絕對路徑後才 join。
         """
+        icon = skill_data.get("icon") or ""
+        if (
+            not icon
+            or ".." in icon
+            or "/" in icon
+            or "\\" in icon
+            or (len(icon) >= 2 and icon[1] == ":")  # Windows drive-letter abs path
+        ):
+            return None
+        if skill_data.get("icon_custom"):
+            return custom_icon_path(icon)
+        return resource_path(f"images/{icon}")
+
+    def _index_all_paths(self) -> None:
+        """只登錄檔案路徑，不開檔；開檔留給 lazy load。"""
         for skill_id, skill_data in self.skill_loader.get_all_skills().items():
-            icon = skill_data["icon"]
-            if (
-                ".." in icon
-                or "/" in icon
-                or "\\" in icon
-                or (len(icon) >= 2 and icon[1] == ":")  # Windows drive-letter abs path
-            ):
-                continue
-            self.skill_image_paths[skill_id] = resource_path(f"images/{icon}")
+            path = self.resolve_icon_path(skill_data)
+            if path is not None:
+                self.skill_image_paths[skill_id] = path
+
+    def invalidate(self, skill_id: str) -> None:
+        """圖示換檔後重新索引路徑並丟掉已解碼的 pixmap（下次 .get() 重解）
+
+        SkillLoader 的元資料已更新才呼叫 —— 路徑是從那份資料推出來的。
+        """
+        skill_data = self.skill_loader.get_skill(skill_id)
+        path = self.resolve_icon_path(skill_data or {})
+        if path is None:
+            self.skill_image_paths.pop(skill_id, None)
+        else:
+            self.skill_image_paths[skill_id] = path
+        for attr in _SIZE_VARIANTS:
+            getattr(self, attr)._data.pop(skill_id, None)
 
     def _load_skill_pixmaps(self, skill_id: str) -> None:
         """為單一 skill_id 解出四種尺寸並寫入四個快取 dict。

@@ -20,6 +20,7 @@ from PySide6.QtGui import QPainter, QColor, QPen, QPolygon
 
 from src.ui_v2.theme_v2 import V2Theme as T
 from src.ui_v2.lucide import lucide_pixmap
+from src.ui_v2.dialogs.skill_appearance_dialog_v2 import SkillAppearanceDialogV2
 from src.ui_v2.dialogs.skill_detail_dialog_v2 import SkillDetailDialogV2
 from src.domain.services import MUTE_SENTINEL
 
@@ -77,6 +78,36 @@ class MoreBtn(_PaintedBtn):
         super().paintEvent(e)
         col = T.ORANGE if self._hover else T.TEXT_DIM
         self._draw_centered_icon("settings", col, self.ICON_SIZE, stroke=1.8)
+
+
+class EditAppearanceBtn(_PaintedBtn):
+    """浮動鉛筆鈕 — 滑過圖示或名稱才出現，點了開外觀設定（改名稱 / 換圖片）
+
+    不進 layout，由 `SkillCardV2` 直接擺位（`move()`）浮在左欄旁邊，所以卡片的
+    最小寬度不受影響 —— 擠進第 4 列或左欄都得把 `CARD_MIN_W` 撐寬。
+
+    自帶不透明底色與外框：它浮在技能圖示上，透明底會和圖混在一起看不出是顆鈕。
+    """
+    ICON = "pencil"
+    SIZE = 13
+    W = H = 22
+
+    def __init__(self, parent=None, tooltip: str = "修改名稱與圖片（所有配置共用）"):
+        super().__init__(self.W, self.H, tooltip)
+        if parent is not None:
+            self.setParent(parent)
+        self.setStyleSheet(
+            f"QPushButton {{ background: {T.BG_ELEVATED};"
+            f" border: 1px solid {T.BORDER_HOVER}; border-radius: {T.R_SM}px; }}"
+            f"QPushButton:hover {{ background: {T.BG_HOVER};"
+            f" border-color: {T.ORANGE}; }}"
+        )
+        self.hide()
+
+    def paintEvent(self, e):  # noqa: N802
+        super().paintEvent(e)
+        self._draw_centered_icon(
+            self.ICON, T.ORANGE if self._hover else T.TEXT_HI, self.SIZE)
 
 
 class MuteToggleBtn(_PaintedBtn):
@@ -289,6 +320,31 @@ def _accent_check(label: str, color: str, tooltip: str = "") -> QCheckBox:
     return cb
 
 
+class _SkillNameLabel(QLabel):
+    """技能名稱 — 點一下開啟外觀設定（hover 轉橘提示可點）
+
+    用 QLabel 而非 QPushButton：名稱要 wordWrap 成兩行，按鈕的 padding / 對齊
+    規則會把 60px 寬的兩行字擠掉。
+    """
+    def __init__(self, text: str, on_click, parent=None):
+        super().__init__(text, parent)
+        self._on_click = on_click
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("點擊修改名稱與圖片（所有配置共用）")
+        self.set_highlighted(False)
+
+    def set_highlighted(self, on: bool):
+        """hover 期間轉橘，提示「這裡可以點」；由卡片跟浮動鉛筆鈕一起切換"""
+        T.apply_font(self, T.FONT_BODY, T.ORANGE if on else T.TEXT_HI)
+
+    def mousePressEvent(self, e):  # noqa: N802
+        if e.button() == Qt.MouseButton.LeftButton:
+            self._on_click()
+            e.accept()
+            return
+        super().mousePressEvent(e)
+
+
 # ════════════════════════════════════════════════════════════
 # SkillIconBadge — 顯示技能 QPixmap 的 accent 徽章
 # ════════════════════════════════════════════════════════════
@@ -306,26 +362,33 @@ class SkillIconBadge(QFrame):
             self.setCursor(Qt.CursorShape.PointingHandCursor)
         if tooltip:
             self.setToolTip(tooltip)
+        self._size = size
         self.setFixedSize(size, size)
         self.setStyleSheet(
             f"QFrame {{ background: {T.alpha(accent, 38)};"
             f" border-radius: {T.R_MD}px; }}"
         )
-        lbl = QLabel(self)
-        lbl.setGeometry(0, 0, size, size)
-        lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lbl.setStyleSheet("background: transparent; border: none;")
-        if pixmap is not None and not pixmap.isNull():
-            # 上限取「原圖最長邊」而非 width()：快取回傳的是等比縮放結果，
-            # 直立的圖示（如 24×34 的遊戲幣）width() 是短邊，拿它當上限會
-            # 把圖示縮得比該有的小。
-            native = max(pixmap.width(), pixmap.height())
-            icon = min(size - 8, native)
-            lbl.setPixmap(pixmap.scaled(
-                icon, icon,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            ))
+        self._lbl = QLabel(self)
+        self._lbl.setGeometry(0, 0, size, size)
+        self._lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._lbl.setStyleSheet("background: transparent; border: none;")
+        self.set_pixmap(pixmap)
+
+    def set_pixmap(self, pixmap):
+        """換圖（使用者改了自訂圖示後由卡片呼叫）；None / 空圖＝清空"""
+        if pixmap is None or pixmap.isNull():
+            self._lbl.clear()
+            return
+        # 上限取「原圖最長邊」而非 width()：快取回傳的是等比縮放結果，
+        # 直立的圖示（如 24×34 的遊戲幣）width() 是短邊，拿它當上限會
+        # 把圖示縮得比該有的小。
+        native = max(pixmap.width(), pixmap.height())
+        icon = min(self._size - 8, native)
+        self._lbl.setPixmap(pixmap.scaled(
+            icon, icon,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        ))
 
 
     def mousePressEvent(self, e):  # noqa: N802
@@ -464,17 +527,19 @@ class SkillCardV2(QFrame):
         left = QHBoxLayout()
         left.setSpacing(T.S_SM)
         left.setContentsMargins(0, 0, 0, 0)
-        left.addWidget(SkillIconBadge(
+        self._icon_badge = SkillIconBadge(
             pixmap, self._accent, ICON_SIZE,
             on_click=self._on_trigger,
             tooltip="點擊開始倒數（同按快捷鍵；倒數中再點會關閉，常駐／循環則重新計時）",
-        ))
-        name_lbl = T.make_label(
-            self._meta.get("name", ""), T.FONT_BODY, color_override=T.TEXT_HI
         )
-        name_lbl.setFixedWidth(NAME_W)
-        name_lbl.setWordWrap(True)
-        left.addWidget(name_lbl)
+        left.addWidget(self._icon_badge)
+        # 名稱可點擊 → 外觀設定（圖示本身的點擊已經是「開始倒數」，不能挪用）
+        self._name_lbl = _SkillNameLabel(
+            self._meta.get("name", ""), self._on_open_appearance
+        )
+        self._name_lbl.setFixedWidth(NAME_W)
+        self._name_lbl.setWordWrap(True)
+        left.addWidget(self._name_lbl)
 
         left_wrap = QWidget()
         left_wrap.setFixedWidth(LEFT_W)
@@ -561,6 +626,58 @@ class SkillCardV2(QFrame):
         center.addLayout(r4)
 
         outer.addLayout(center, 1)
+
+        # 浮動鉛筆鈕：不進 layout，滑過圖示或名稱才浮出來（見 _sync_edit_btn）
+        self._edit_btn = EditAppearanceBtn(self)
+        self._edit_btn.clicked.connect(self._on_open_appearance)
+        for w in (self._icon_badge, self._name_lbl, self._edit_btn):
+            w.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+            w.installEventFilter(self)
+
+    # --------------------------------------------------
+    # 浮動鉛筆鈕（外觀入口）
+    # --------------------------------------------------
+    def eventFilter(self, obj, event):  # noqa: N802
+        """圖示 / 名稱 / 鉛筆鈕任一進出滑鼠，就重算鉛筆鈕該不該出現
+
+        三個 widget 彼此相鄰，滑鼠從其中一個移到另一個會先收到 Leave 再收到
+        Enter。直接在 Leave 隱藏會閃一下，所以延後到事件處理完再統一依
+        `underMouse()` 判斷 —— 誰都沒被滑過才收起來。
+        """
+        if event.type() in (event.Type.Enter, event.Type.Leave):
+            QTimer.singleShot(0, self._sync_edit_btn)
+        return super().eventFilter(obj, event)
+
+    def _edit_hot_widgets(self):
+        return (self._icon_badge, self._name_lbl, self._edit_btn)
+
+    def _sync_edit_btn(self):
+        """依滑鼠是否在熱區內顯示 / 收起浮動鉛筆鈕（名稱同步轉色）"""
+        try:
+            hot = any(w.underMouse() for w in self._edit_hot_widgets())
+        except RuntimeError:      # 卡片正在被銷毀（rebuild 時的延遲回呼）
+            return
+        self._name_lbl.set_highlighted(hot)
+        if not hot:
+            self._edit_btn.hide()
+            return
+        self._place_edit_btn()
+        self._edit_btn.show()
+        self._edit_btn.raise_()
+
+    def _place_edit_btn(self):
+        """擺在圖示右上角、壓著圖示與名稱之間的縫
+
+        刻意不放名稱右側：那裡再過去就是中欄的冷卻 / 熱鍵 chip，浮出來會蓋住它們。
+        """
+        badge = self._icon_badge.geometry()
+        top_left = self._icon_badge.parentWidget().mapTo(self, badge.topLeft())
+        btn = self._edit_btn
+        # 往左壓住圖示 2/3 顆鈕寬，剩下 1/3 剛好落在圖示與名稱之間的 8px 縫裡，
+        # 名稱的第一個字不會被蓋到（整顆都擺進縫裡放不下 —— 縫只有 8px）
+        x = top_left.x() + badge.width() - btn.width() * 2 // 3
+        y = top_left.y() - btn.height() // 3
+        btn.move(max(0, x), max(0, y))
 
     # --------------------------------------------------
     # 註冊 / 清理
@@ -742,3 +859,33 @@ class SkillCardV2(QFrame):
         # V1 show_skill_detail 會開 V1 dialog；V2 卡片直接使用 V2 dialog。
         # 非 modal：開著仍可操作主視窗 / 遊戲（WA_DeleteOnClose 關閉即清理）
         SkillDetailDialogV2(self.window(), self.app, self.skill_id).show()
+
+    def _on_open_appearance(self):
+        """開啟外觀設定（名稱 / 圖片；全域，所有配置共用）
+
+        modal：外觀一改，卡片與小窗都要跟著重繪，開著主視窗讓使用者同時去改
+        別的技能只是徒增同步時機。
+        """
+        SkillAppearanceDialogV2(
+            self.window(), self.app, self.skill_id, accent=self._accent
+        ).exec()
+
+    # --------------------------------------------------
+    # 外觀同步
+    # --------------------------------------------------
+    def refresh_appearance(self):
+        """重讀名稱與圖示並就地更新（外觀改完由 SkillPageV2 呼叫）
+
+        不整頁 rebuild —— 那會把捲動位置彈回頂端，使用者剛改完的那張卡反而跑掉。
+        """
+        sm = getattr(self.app, "skill_manager", None)
+        if sm is None:
+            return
+        meta = sm.get_skill(self.skill_id)
+        if meta is not None:
+            self._meta = meta
+        self._name_lbl.setText(self._meta.get("name", ""))
+        cache = (getattr(sm, "qpixmaps_medium", None)
+                 or getattr(sm, "qpixmaps_card", None))
+        if cache is not None:
+            self._icon_badge.set_pixmap(cache.get(self.skill_id))

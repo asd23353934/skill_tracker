@@ -342,6 +342,24 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self._img_dy = (ws - img.height) // 2
         self._overlay_pixmap = self._pil_to_qpixmap(img)
 
+    def reload_icon(self, skill_image_path):
+        """換圖後重載技能圖片（使用者改了自訂圖示時由 WindowManager 呼叫）
+
+        不重建小窗 —— 重建會把倒數歸零。畫布尺寸只看 window_size，與圖片長寬
+        無關（見 `_calc_dimensions`），所以換圖不必重算幾何。
+
+        Args:
+            skill_image_path: 新圖片路徑；None / 缺檔會退回灰色占位方塊
+        """
+        self._skill_image_path = skill_image_path
+        self._setup_image()
+        # _update_overlay 以「遮罩像素高度」去重，不清掉的話同高度的新圖不會重畫
+        self._last_overlay_degree = -1
+        progress = 0.0
+        if self.running and self.total > 0:
+            progress = min(1.0, max(0.0, 1.0 - self.remaining / self.total))
+        self._update_overlay(progress)   # 內含 self.update()
+
     @staticmethod
     def _pil_to_qpixmap(pil_img) -> QPixmap:
         """PIL RGBA Image → QPixmap

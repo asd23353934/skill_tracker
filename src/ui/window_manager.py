@@ -426,6 +426,17 @@ class WindowManager:
         win.sound_filename       = self.app.get_sound_for_skill(skill_id)
         win.alert_sound_filename = self.app.get_alert_sound_for_skill(skill_id)
 
+    def refresh_window_icon(self, skill_id):
+        """同步技能圖片至活躍視窗（使用者換了自訂圖示後呼叫）
+
+        名稱不用在這裡處理 —— 小窗持有的 `skill` 就是 SkillLoader 內的同一個
+        dict，就地改寫後 hover tooltip 自然讀到新名稱。
+        """
+        win = self.active_windows.get(skill_id)
+        if win is None or not hasattr(win, "reload_icon"):
+            return
+        win.reload_icon(self.app.skill_manager.skill_image_paths.get(skill_id))
+
     def _on_window_close(self, window, skill_id):
         """技能視窗關閉回調
 

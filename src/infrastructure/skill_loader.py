@@ -87,6 +87,34 @@ class SkillLoader:
             return self.skill_categories.get(category_type, {})
         return self.skill_categories
 
+    def update_appearance(self, skill_id: str, name: str, icon: str,
+                          *, icon_custom: bool) -> bool:
+        """就地更新技能的名稱與圖示（使用者自訂外觀生效後呼叫）
+
+        **就地改寫**同一個 dict，不換物件 —— 已開著的倒數小窗持有的就是這個
+        dict（`WindowManager` 建窗時傳進去的 `skill`），換成新 dict 的話那些
+        小窗會繼續讀到舊名稱。
+
+        Args:
+            skill_id:    技能 ID
+            name:        生效後的名稱
+            icon:        生效後的圖示檔名
+            icon_custom: True＝檔案在使用者的 skill_icons/，False＝出廠的 images/
+
+        Returns:
+            成功回傳 True，技能不存在回傳 False
+        """
+        meta = self.skills.get(skill_id)
+        if meta is None:
+            return False
+        meta["name"] = name
+        meta["icon"] = icon
+        if icon_custom:
+            meta["icon_custom"] = True
+        else:
+            meta.pop("icon_custom", None)
+        return True
+
     def update_hotkey(self, skill_id: str, hotkey: str) -> bool:
         """更新技能快捷鍵（僅更新記憶體內狀態，不寫入靜態區）
 

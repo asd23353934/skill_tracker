@@ -30,6 +30,7 @@ images/mapleworld
 
 # User data (不應提交到版本控制)
 profiles/
+skill_icons/
 sounds/
 potion_autosave.json
 potion_saves/

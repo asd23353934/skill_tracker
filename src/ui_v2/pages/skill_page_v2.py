@@ -528,6 +528,19 @@ class SkillPageV2(QWidget):
         if card is not None:
             card.refresh()
 
+    def refresh_appearance(self, skill_id: str):
+        """某技能的名稱 / 圖示改過後，更新顯示到它的地方（卡片 + 頁首快捷鍵列）
+
+        不走 rebuild：整頁重建會重置捲動位置。
+        """
+        cards = getattr(self.app, "skill_card_widgets", None)
+        if isinstance(cards, dict):
+            card = cards.get(skill_id)
+            if card is not None and hasattr(card, "refresh_appearance"):
+                card.refresh_appearance()
+        # 頁首快捷鍵列的 chip 同樣帶名稱與圖示，整列重建（數量不多）
+        self._refresh_hotkey_bar()
+
     # --------------------------------------------------
     # 事件
     # --------------------------------------------------

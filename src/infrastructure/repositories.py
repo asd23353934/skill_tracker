@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from src.domain.models import SkillMetadata
@@ -41,6 +42,22 @@ class SkillRepository:
     def get(self, skill_id: str) -> SkillMetadata | None:
         """取得指定 id 的技能元資料"""
         return self._cache.get(skill_id)
+
+    def update_appearance(self, skill_id: str, name: str, icon: str) -> bool:
+        """更新快取內的名稱與圖示（使用者自訂外觀生效後呼叫）
+
+        SkillMetadata 是 frozen dataclass，所以換成新實例而非就地改。本層只供
+        查詢（SkillService 的「念名稱」TTS 就讀這裡的 name），沒有持有舊實例的
+        長命物件，換物件不會留下不一致。
+
+        Returns:
+            成功回傳 True，技能不存在回傳 False
+        """
+        current = self._cache.get(skill_id)
+        if current is None:
+            return False
+        self._cache[skill_id] = replace(current, name=name, icon=icon)
+        return True
 
     def get_by_category(self, category: str) -> list[SkillMetadata]:
         """取得指定類別的技能列表"""

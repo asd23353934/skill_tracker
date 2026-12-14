@@ -33,9 +33,10 @@ from PySide6.QtWidgets import QApplication, QInputDialog, QWidget
 
 from src.infrastructure.config_manager import ConfigManager
 from src.infrastructure.repositories import SkillRepository
+from src.infrastructure.skill_icon_store import import_icon, remove_icon
 from src.infrastructure.skill_loader import SkillLoader
 from src.infrastructure.sound_manager import SoundManager
-from src.domain.services import SkillService
+from src.domain.services import SkillService, tts_filename_for
 from src.domain.job_groups import (
     apply_custom_order, build_template_overrides, collapse_key,
     is_group_collapsed as _resolve_group_collapsed, move_before, sort_sections,
@@ -257,6 +258,143 @@ class AppCoreMixin:
             texts[skill_id] = text
         else:
             texts.pop(skill_id, None)
+
+    # --------------------------------------------------
+    # 技能外觀（自訂名稱 / 圖示 —— 全域，所有配置一起變）
+    # --------------------------------------------------
+
+    def get_skill_appearance(self, skill_id: str) -> dict:
+        """技能目前的外觀狀態（外觀對話框用）
+
+        Returns:
+            dict：
+                name / icon_path                 — 目前生效的名稱與圖片路徑
+                factory_name / factory_icon_path — config.json 的出廠值
+                name_overridden / icon_overridden — 是否有自訂（決定「還原預設」要不要亮）
+            技能不存在時各欄位為空字串 / False。
+        """
+        meta = self.skill_loader.get_skill(skill_id) or {}
+        factory_name, factory_icon = self.config_manager.get_factory_appearance(skill_id)
+        return {
+            "name": meta.get("name", ""),
+            "icon_path": self.skill_manager.skill_image_paths.get(skill_id),
+            "factory_name": factory_name,
+            "factory_icon_path": SkillPixmapCache.resolve_icon_path({"icon": factory_icon}),
+            "name_overridden": bool(meta.get("name", "")) and meta.get("name") != factory_name,
+            "icon_overridden": bool(meta.get("icon_custom")),
+        }
+
+    def set_skill_appearance(self, skill_id: str, *, name: str | None = None,
+                             icon_source: str | None = None,
+                             reset_icon: bool = False) -> bool:
+        """更新技能的自訂名稱 / 圖示並即時套用到各層（全域，所有配置共用）
+
+        名稱與圖示是「這個技能長什麼樣」，不是「這份配置怎麼用它」，所以存在
+        config_user.json 的 settings 而非 profiles/ —— 改一次所有配置都跟著變。
+
+        Args:
+            skill_id:    技能 ID
+            name:        新名稱；None＝不動名稱，空字串或與出廠名相同＝還原預設
+            icon_source: 來源圖片路徑；None＝不動圖示
+            reset_icon:  True＝還原出廠圖示（優先於 icon_source）
+
+        Returns:
+            全部成功回傳 True；指定了 icon_source 但來源不是能解碼的圖片回傳 False
+            （名稱部分仍會套用）
+        """
+        cm = self.config_manager
+        meta = self.skill_loader.get_skill(skill_id)
+        if meta is None:
+            return False
+        factory_name, factory_icon = cm.get_factory_appearance(skill_id)
+
+        old_name = meta.get("name", "")
+        new_name = old_name
+        new_icon = meta.get("icon", "")
+        new_custom = bool(meta.get("icon_custom"))
+        icon_ok = True
+
+        # ── 名稱 ──
+        if name is not None:
+            candidate = (name or "").strip()[:cm.SKILL_NAME_MAX_LEN]
+            # 清空或打回出廠名 → 移除覆寫，而不是存一份和出廠值相同的覆寫
+            new_name = candidate if candidate else factory_name
+            cm.set_skill_name_override(
+                skill_id, "" if new_name == factory_name else new_name
+            )
+
+        # ── 圖示 ──
+        claimed = cm.get_skill_icon_overrides()
+        old_file = claimed.get(skill_id, "")
+        if reset_icon:
+            if old_file:
+                cm.set_skill_icon_override(skill_id, "")
+                remove_icon(old_file, cm.get_skill_icon_overrides())
+            new_icon, new_custom = factory_icon, False
+        elif icon_source:
+            filename = import_icon(skill_id, icon_source, claimed)
+            if filename:
+                cm.set_skill_icon_override(skill_id, filename)
+                if old_file and old_file != filename:
+                    remove_icon(old_file, cm.get_skill_icon_overrides())
+                new_icon, new_custom = filename, True
+            else:
+                icon_ok = False
+
+        # ── 套用：元資料（小窗共用同一個 dict）→ repo（念名稱 TTS 的來源）→ 圖片快取 ──
+        self.skill_loader.update_appearance(
+            skill_id, new_name, new_icon, icon_custom=new_custom
+        )
+        self.skill_repo.update_appearance(skill_id, new_name, new_icon)
+        self.skill_manager.invalidate(skill_id)
+
+        # 改名後「念名稱」要念新的，TTS 檔名含名稱 → 缺檔才生，背景跑
+        if new_name and new_name != old_name:
+            self.sound_manager.ensure_tts({new_name, f"{new_name}準備"})
+            self._retarget_name_tts(skill_id, old_name, new_name)
+
+        # 活躍小窗：重載圖片 + 重算音效檔名（念名稱模式的檔名跟著改了）
+        wm = getattr(self, "window_manager", None)
+        if wm is not None:
+            wm.refresh_window_icon(skill_id)
+            wm.refresh_window_sound_params(skill_id)
+
+        # V2 技能頁：卡片與頁首快捷鍵列都顯示名稱與圖示
+        page = getattr(self, "skill_page_v2", None)
+        if page is not None and hasattr(page, "refresh_appearance"):
+            page.refresh_appearance(skill_id)
+        return icon_ok
+
+    def _retarget_name_tts(self, skill_id: str, old_name: str, new_name: str) -> None:
+        """改名後，把各配置裡指向「舊名稱語音檔」的音效覆寫換成新名稱的
+
+        「念名稱」模式在該技能有全域自訂語音時，會把 `tts_{名稱}.wav` 明確寫進
+        配置（SkillDetailDialogV2._save_sound_mode）。名稱改了那個值就過時了，
+        不一起換的話該配置會繼續念舊名字 —— 而名稱是全域的，每份配置都該跟上。
+        """
+        if not old_name:
+            return
+        mapping = {}
+        for alert in (False, True):
+            old_file = tts_filename_for(f"{old_name}準備" if alert else old_name)
+            new_file = tts_filename_for(f"{new_name}準備" if alert else new_name)
+            if old_file and new_file and old_file != new_file:
+                mapping[old_file] = new_file
+        if not mapping:
+            return
+
+        # 當前配置改記憶體內的狀態（磁碟上那份由 auto_save_current_profile 覆寫）
+        dirty = False
+        for overrides in (self.skill_sound_overrides, self.skill_alert_sound_overrides):
+            current = overrides.get(skill_id)
+            if current in mapping:
+                overrides[skill_id] = mapping[current]
+                dirty = True
+        if dirty:
+            self.auto_save_current_profile()
+        self.config_manager.retarget_profile_sounds(
+            mapping, skip=self.current_profile_name
+        )
 
     def _ensure_skill_tts(self):
         """為所有技能預備 TTS 音檔（背景生成，缺檔才生）

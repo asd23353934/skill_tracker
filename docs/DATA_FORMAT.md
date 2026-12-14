@@ -18,6 +18,14 @@ id, name, icon, cooldown, category, subcategory
 
 > **禁止**在靜態區存放任何使用者狀態（快捷鍵、開關、覆寫值等）。
 
+> `name` / `icon` 可被使用者的**全域**外觀覆寫（見下方 `skill_name_overrides` /
+> `skill_icon_overrides`）。`ConfigManager` 啟動時把覆寫**就地**套到
+> `initial_skills` / `initial_items` 的 dict 上，下游（`SkillLoader`、
+> `SkillRepository`、`SkillPixmapCache`）因此一律讀到生效後的值，不必各自再查一次。
+> 覆寫會蓋掉記憶體裡的原始值，所以套用前先留一份出廠快照
+> （`ConfigManager.get_factory_appearance()`，「還原預設」用）。
+> **config.json 的磁碟內容不變** —— `save()` 只寫 `config_user.json`。
+
 ### 配置可變區存放的欄位（profiles）
 
 所有**因使用者、因配置而異**的狀態，一律存到 `profiles/{name}.json`：
@@ -87,6 +95,21 @@ collapsed_groups, group_order, skill_order
   - `skill_window_click_through`：倒數小窗「滑鼠穿透」（bool，預設 `false`）。開啟後所有倒數小窗不攔截滑鼠，點擊落到底下的遊戲；同時按住 Ctrl+Shift 時暫時恢復可互動（拖曳／重置／關閉），放開後恢復穿透（拖曳中放開會等拖曳結束）。由全域設定對話框切換，`apply_settings` 即時套用、不重建小窗。
   - 以上兩個 key 舊版設定檔沒有時一律用 `DEFAULT_USER_SETTINGS` 的預設值。
   - `last_seen_version`：使用者最後看過「這次更新」的版本號（str）。啟動時與 `version.VERSION` 比對，較舊就自動開一次「這次更新」（列出兩者之間的版本），開窗前先寫回目前版本。三態：`""` = 全新安裝（`DEFAULT_USER_SETTINGS` 的值，不跳）；缺 key = 從加入此功能前的版本升上來（只列目前版本）；版本字串 = 正常比對。讀寫走 `ConfigManager.get_last_seen_version` / `set_last_seen_version`。
+  - `skill_name_overrides` / `skill_icon_overrides`：技能自訂名稱 / 圖示，結構為
+    `{ <skill_id>: "值" }`，預設 `{}`。全域、所有配置共用 —— 名稱與圖片是「這個技能長什麼樣」，
+    不是「這份配置怎麼用它」，所以**刻意不放 `profiles/`**：改一次每份配置都跟著變。
+    名稱去前後空白、上限 `ConfigManager.SKILL_NAME_MAX_LEN`（12 字），
+    空字串或與出廠名相同＝移除該筆（回到 config.json 的原始名稱）。
+    圖示的值是 `skill_icons/`（exe 同層）內的**純檔名**，帶路徑分隔符 / `..` 的項目在讀取時丟棄
+    （`config_user.json` 使用者改得到）；生效的技能元資料會多帶 `icon_custom: True`，
+    `SkillPixmapCache` 靠它決定去 `skill_icons/` 還是打包資源的 `images/` 找檔。
+    非 dict、非字串、空白項目一律丟棄。讀寫走 `ConfigManager.get_skill_name_overrides` /
+    `set_skill_name_override` / `get_skill_icon_overrides` / `set_skill_icon_override`，
+    實際套用（含各層同步、小窗與卡片重繪）走 `AppCoreMixin.set_skill_appearance`。
+    圖檔的轉存 / 刪除走 `src/infrastructure/skill_icon_store.py`：解碼一次當驗證、
+    縮到最長邊 128px、統一存成 PNG，檔名由 skill_id 清理而來並對其他技能已佔用的檔名去重。
+    改名時，各配置裡指向舊名稱 TTS 檔（`tts_{舊名稱}.wav`）的音效覆寫會一併換成新名稱的
+    （`ConfigManager.retarget_profile_sounds`）—— 不換的話那份配置會繼續念舊名字。
   - `skill_voice_texts` / `skill_alert_voice_texts`：技能自訂語音文字（冷卻完成 / 提前提示各一份），結構為 `{ <skill_id>: "要念的文字" }`，預設 `{}`。全域、所有配置共用：配置沒有該技能的音效覆寫時（含新建配置）預設念這段文字。技能設定對話框選「自訂語音」儲存即寫入（以最後一次輸入為準）；文字清空或改回技能名稱＝移除該技能的項目。非 dict、非字串或空白項目在讀取時丟棄。讀寫走 `ConfigManager.get_skill_voice_texts` / `set_skill_voice_text`。
 
 ## config_user.json（user 可變區實際儲存位置）
@@ -131,6 +154,7 @@ collapsed_groups, group_order, skill_order
 | `config_user.json` | **exe 同層**（`user_data_path`） | 更新解壓只覆蓋 `_internal/`，user 資料必須在外面 |
 | `profiles/` | **exe 同層** | 同上 |
 | `potion_saves/` / `potion_autosave.json` | **exe 同層** | 同上 |
+| `skill_icons/` | **exe 同層** | 使用者自訂技能圖示；放 `_internal/images/` 會被更新覆寫 |
 
 `ConfigManager(config_path, user_dir=...)`：`config_path` 指靜態區，`user_dir` 指
 user 可變區目錄。`user_dir` 省略時退回與 `config.json` 同層（開發模式 / 測試 —— 兩者
@@ -144,7 +168,7 @@ user 可變區目錄。`user_dir` 省略時退回與 `config.json` 同層（開�
 ## 升級行為
 
 - `config.json` 隨 release ZIP 更新（靜態區覆蓋 → 新技能 / items 自動帶入）
-- `config_user.json` / `profiles/` 在 ZIP 內不存在 → 升級不會覆蓋使用者個人狀態
+- `config_user.json` / `profiles/` / `skill_icons/` 在 ZIP 內不存在 → 升級不會覆蓋使用者個人狀態
   - 由 `zip_release.py` 的 `is_user_data()` 在打包時排除，壓完再回讀 ZIP 二次確認，
     驗出使用者資料就刪檔並中止發布
 - 第一次安裝的使用者會由 `ConfigManager` 自建 `config_user.json`（從 `DEFAULT_USER_SETTINGS`）和預設 profile
