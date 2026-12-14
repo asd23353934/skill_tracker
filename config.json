@@ -131,7 +131,7 @@
     {
       "id": "炎靈地獄",
       "name": "炎靈地獄",
-      "icon": "640323892_790011227492117_4845428350782837335_n.png",
+      "icon": "火毒-炎靈地獄.png",
       "cooldown": 15,
       "category": "player",
       "subcategory": "火毒"
@@ -139,7 +139,7 @@
     {
       "id": "寒冰地獄",
       "name": "寒冰地獄",
-      "icon": "640910595_936145672152849_3024465995160426444_n.png",
+      "icon": "冰雷-寒冰地獄.png",
       "cooldown": 15,
       "category": "player",
       "subcategory": "冰雷"
@@ -147,7 +147,7 @@
     {
       "id": "精神強化",
       "name": "精神強化",
-      "icon": "638528928_1316099816995258_8677447868291309463_n.png",
+      "icon": "法師共通-精神強化.png",
       "cooldown": 300,
       "category": "player",
       "subcategory": "法師共通"
@@ -155,7 +155,7 @@
     {
       "id": "魔力無限",
       "name": "魔力無限",
-      "icon": "638533623_3812309965739430_8944061941698520710_n.png",
+      "icon": "法師共通-魔力無限.png",
       "cooldown": 420,
       "category": "player",
       "subcategory": "法師共通"
@@ -163,7 +163,7 @@
     {
       "id": "holyShield",
       "name": "聖盾護鎧",
-      "icon": "0c2ad4ed-d8e5-4ca5-b0d5-bfe3f4d7e703.jpg",
+      "icon": "主教-聖盾護鎧.jpg",
       "cooldown": 75,
       "category": "player",
       "subcategory": "主教"
@@ -203,7 +203,7 @@
     {
       "id": "章魚砲台",
       "name": "章魚砲台",
-      "icon": "638786490_865750903134554_3154465832580138251_n.png",
+      "icon": "槍神-章魚砲台.png",
       "cooldown": 10,
       "category": "player",
       "subcategory": "槍神"
@@ -211,7 +211,7 @@
     {
       "id": "海盜船",
       "name": "海盜船",
-      "icon": "639728039_4179977095552643_2070940007389121938_n.png",
+      "icon": "槍神-海盜船.png",
       "cooldown": 65,
       "category": "player",
       "subcategory": "槍神"
@@ -867,7 +867,7 @@
     {
       "id": "20130907185517a4d-普通拉圖斯",
       "name": "反盾",
-      "icon": "20130907185517a4d.png",
+      "icon": "普通拉圖斯-反盾.png",
       "cooldown": 80,
       "category": "boss",
       "subcategory": "普通拉圖斯"
@@ -907,7 +907,7 @@
     {
       "id": "resurrection-時間歸零",
       "name": "時間",
-      "icon": "638451031_939967522117347_4546616364947888515_n.png",
+      "icon": "困難拉圖斯-時間.png",
       "cooldown": 10,
       "category": "boss",
       "subcategory": "困難拉圖斯"
@@ -915,7 +915,7 @@
     {
       "id": "resurrection-黑暗星存活",
       "name": "黑暗星",
-      "icon": "642628248_1579256506702336_7756160188758334446_n.png",
+      "icon": "困難拉圖斯-黑暗星.png",
       "cooldown": 14,
       "category": "boss",
       "subcategory": "困難拉圖斯"
@@ -931,7 +931,7 @@
     {
       "id": "000001_1753953383",
       "name": "黑水",
-      "icon": "000001_1753953383.webp",
+      "icon": "困難拉圖斯-黑水.webp",
       "cooldown": 60,
       "category": "boss",
       "subcategory": "困難拉圖斯"
@@ -947,7 +947,7 @@
     {
       "id": "暗黑龍王-輕踩",
       "name": "輕踩",
-      "icon": "7a38508f-a3b5-47ed-9e88-c3d58d224ec8.jpg",
+      "icon": "暗黑龍王-輕踩.jpg",
       "cooldown": 40,
       "category": "boss",
       "subcategory": "暗黑龍王"
@@ -955,7 +955,7 @@
     {
       "id": "暗黑龍王-左手消技",
       "name": "消技",
-      "icon": "115c4c35-1f9c-443a-9572-369fce78f34b.jpg",
+      "icon": "暗黑龍王-消技.jpg",
       "cooldown": 90,
       "category": "boss",
       "subcategory": "暗黑龍王"
@@ -963,7 +963,7 @@
     {
       "id": "暗黑龍王-重踩",
       "name": "重踩",
-      "icon": "7116e19d-1149-4629-8486-b2baa80b73d7.jpg",
+      "icon": "暗黑龍王-重踩.jpg",
       "cooldown": 40,
       "category": "boss",
       "subcategory": "暗黑龍王"
