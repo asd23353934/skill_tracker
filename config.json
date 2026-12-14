@@ -899,7 +899,7 @@
     {
       "id": "Snipaste_2026-01-03_00-47-05",
       "name": "小怪存活",
-      "icon": "Snipaste_2026-01-03_00-47-05.png",
+      "icon": "困難拉圖斯-小怪存活.png",
       "cooldown": 45,
       "category": "boss",
       "subcategory": "困難拉圖斯"
@@ -923,7 +923,7 @@
     {
       "id": "消技-困難拉圖斯",
       "name": "消技",
-      "icon": "Snipaste_2026-03-17_11-11-22.png",
+      "icon": "困難拉圖斯-消技.png",
       "cooldown": 30,
       "category": "boss",
       "subcategory": "困難拉圖斯"
@@ -1165,7 +1165,7 @@
     {
       "id": "Snipaste_2026-01-03_00-29-33",
       "name": "飄雪結晶",
-      "icon": "Snipaste_2026-01-03_00-29-33.png",
+      "icon": "飄雪結晶.png",
       "cooldown": 600,
       "category": "item",
       "subcategory": "道具"
@@ -1173,7 +1173,7 @@
     {
       "id": "Snipaste_2026-01-03_00-30-56",
       "name": "漫天花雨",
-      "icon": "Snipaste_2026-01-03_00-30-56.png",
+      "icon": "漫天花雨.png",
       "cooldown": 600,
       "category": "item",
       "subcategory": "道具"
@@ -1261,7 +1261,7 @@
     {
       "id": "snow-crystal-stack",
       "name": "可疊加的飄雪結晶",
-      "icon": "Snipaste_2026-01-03_00-29-33.png",
+      "icon": "飄雪結晶.png",
       "cooldown": 600,
       "category": "item",
       "subcategory": "道具"
