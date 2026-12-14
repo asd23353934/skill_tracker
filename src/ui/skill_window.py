@@ -174,9 +174,6 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self._base_pil_image      = None
         self._overlay_pixmap: QPixmap | None = None
         self._last_overlay_degree = -1
-        # 圖片在 ws×ws 圖框內的置中偏移（非方形圖等比縮放後短邊會留白）
-        self._img_dx = 0
-        self._img_dy = 0
 
         # 閃爍狀態
         self._flash_active = False
@@ -310,12 +307,14 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
     def _setup_image(self):
         """載入技能圖片並建立初始 QPixmap 快取
 
-        圖片**等比**縮到最長邊等於 window_size，再於 ws×ws 圖框內置中
-        （偏移存在 `_img_dx` / `_img_dy`，paintEvent 用）。
+        圖片**等比**縮到最長邊等於 window_size（非方形圖不壓扁 —— images/ 下
+        41 張非方形圖示，最極端的「黑字」是 100×40），再貼到一張 ws×ws 的
+        **透明畫布**正中央。
 
-        原本是 `resize((ws, ws))` 強制壓成正方形 —— images/ 下 41 張非方形
-        圖示在小窗裡都是變形的，最極端的「黑字」(100×40) 會被橫向擠掉 60%。
-        短邊留下的空白不補底色，直接透出小窗的半透明背景。
+        base 一律是 ws×ws，為的是讓冷卻遮罩滿版：遮罩畫在 base 上，base 若跟著
+        圖片縮成 64×26，扁圖的遮罩就只蓋到小窗中間那一條，看起來像沒蓋滿；
+        而圖示去白底之後大半是透明的，遮罩又只作用在圖自己的範圍內，淡到幾乎
+        看不出來。畫布本身全透明，所以圖的短邊留白仍然透出底下的畫面。
         """
         from PIL import Image
 
@@ -334,13 +333,13 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
             except Exception:
                 img = None
         if img is None:
-            # 缺圖 / 解碼失敗 → 灰色方塊占位（本來就是方的，偏移為 0）
+            # 缺圖 / 解碼失敗 → 灰色方塊占位
             img = Image.new("RGBA", (ws, ws), (128, 128, 128, 255))
 
-        self._base_pil_image = img
-        self._img_dx = (ws - img.width)  // 2
-        self._img_dy = (ws - img.height) // 2
-        self._overlay_pixmap = self._pil_to_qpixmap(img)
+        canvas = Image.new("RGBA", (ws, ws), (0, 0, 0, 0))
+        canvas.paste(img, ((ws - img.width) // 2, (ws - img.height) // 2))
+        self._base_pil_image = canvas
+        self._overlay_pixmap = self._pil_to_qpixmap(canvas)
 
     def reload_icon(self, skill_image_path):
         """換圖後重載技能圖片（使用者改了自訂圖示時由 WindowManager 呼叫）
@@ -386,7 +385,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         Returns:
             QPixmap
         """
-        from PIL import Image, ImageDraw
+        from PIL import Image, ImageChops, ImageDraw
 
         if self._base_pil_image is None:
             return QPixmap()
@@ -401,6 +400,16 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         fill_h  = int(min(progress, 1.0) * h)
         if fill_h > 0:
             draw.rectangle([0, h - fill_h, w, h], fill=AppTheme.OVERLAY_COLOR)
+            # 圓角裁切：遮罩現在滿版，不修的話四角會戳出外框的圓弧之外
+            radius = max(0, V2Theme.R_SM)
+            if radius:
+                corner = Image.new("L", base.size, 0)
+                ImageDraw.Draw(corner).rounded_rectangle(
+                    [0, 0, w - 1, h - 1], radius=radius, fill=255
+                )
+                overlay.putalpha(
+                    ImageChops.multiply(overlay.getchannel("A"), corner)
+                )
 
         result = Image.alpha_composite(base, overlay)
         return self._pil_to_qpixmap(result)
@@ -411,8 +420,7 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         Args:
             progress: 0.0 ~ 1.0
         """
-        # 以圖片**實際**高度換算：遮罩是畫在圖片上的，扁圖的 window_size
-        # 會比它高，用後者當去重鍵會算出根本沒變的重繪
+        # base 恆為 ws×ws（圖貼在透明畫布上），所以遮罩高度就是 ws 的比例
         img_h = self._base_pil_image.height if self._base_pil_image else self.window_size
         pixel_h = int(progress * img_h)
         if pixel_h == self._last_overlay_degree:
@@ -442,10 +450,9 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         self._paint_timer_text(painter, cw)
 
         # ===== 技能圖片（含遮罩）=====
-        # 非方形圖等比縮放後比 ws×ws 圖框小，_img_dx/_img_dy 把它推到框中央
+        # pixmap 恆為 ws×ws（非方形圖已在 _setup_image 置中貼到透明畫布上）
         if self._overlay_pixmap and not self._overlay_pixmap.isNull():
-            painter.drawPixmap(bw + self._img_dx, iy0 + bw + self._img_dy,
-                               self._overlay_pixmap)
+            painter.drawPixmap(bw, iy0 + bw, self._overlay_pixmap)
 
         # ===== 外層邊框（V2 ORANGE / alert 時 YELLOW，圓角）=====
         border_color = self.COLOR_FLASH if self._flash_active else self.COLOR_BORDER
