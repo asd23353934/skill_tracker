@@ -35,6 +35,119 @@ _EXCLUDE_DIRS = USER_DATA_DIRS
 _EXCLUDE_SUFFIXES = (".bak",)
 
 
+# 一個 TTS 檔要「有聲音」的最小合理大小。SAPI 在找不到中文語音時不會報錯，
+# 而是用預設語音唸中文 —— 產出 46 bytes、0.00 秒的空 WAV，照樣寫檔成功。
+# 那種檔發出去比缺檔更糟：缺檔使用者端會用自己的語音重生，空檔則永遠靜音。
+_TTS_MIN_BYTES = 2048
+
+
+def factory_tts_filenames(config_path: str = "config.json") -> set[str]:
+    """出廠該帶的 TTS 檔名 —— 每個技能／道具的「名稱」與「名稱準備」各一
+
+    sounds/tts_*.wav 是執行期按技能名稱生成的，開發機跑過哪些技能就留下哪些檔。
+    不篩的話，ZIP 帶什麼 TTS 取決於打包那台機器的使用痕跡：v4.20.3 就夾帶了
+    自訂語音與已改名技能的殘留共 16 個，同時少掉前一版帶過的 4 個，而這些差異
+    沒有人決定過。改以 config.json 的出廠名稱推導，每次打包都得到同一份清單。
+
+    為什麼仍要帶 TTS（而不是一律排除、讓使用者端自己生）：SAPI 需要系統裝有
+    中文語音才唸得出來，沒裝的機器只會得到空 WAV。預先生成的檔是這些使用者
+    唯一聽得到語音的途徑。
+
+    Args:
+        config_path: config.json 路徑（取出廠的 skills / items 名稱）
+
+    Returns:
+        檔名集合（純檔名，不含目錄）
+    """
+    import json
+
+    from src.domain.services import tts_filename_for
+
+    with open(config_path, encoding="utf-8") as f:
+        cfg = json.load(f)
+
+    names = [s.get("name", "") for s in cfg.get("skills", [])]
+    names += [i.get("name", "") for i in cfg.get("items", [])]
+
+    wanted = set()
+    for name in names:
+        if not name:
+            continue
+        wanted.add(tts_filename_for(name))
+        wanted.add(tts_filename_for(f"{name}準備"))
+    wanted.discard("")
+    return wanted
+
+
+# SoundManager 支援的音效副檔名（其餘檔案如 .builtin_version 不是音效，原樣帶過）
+_SOUND_SUFFIXES = (".wav", ".mp3")
+
+
+def release_sound_filenames(config_path: str = "config.json") -> set[str]:
+    """出廠該帶的音效檔名 = 內建音效 + 出廠 TTS
+
+    sounds/ 整個目錄都會進 ZIP，而它同時是使用者放自訂音效的地方（匯入的
+    MP3、自訂語音的 TTS）。不篩的話，開發機上匯入過什麼就跟著發給所有人
+    —— v4.20.3 就夾帶了一個開發者自己匯入的 MP3。
+
+    Args:
+        config_path: config.json 路徑（取出廠的 skills / items 名稱）
+
+    Returns:
+        檔名集合（純檔名，不含目錄）
+    """
+    from src.infrastructure.sound_manager import BUILTIN_SOUNDS
+
+    return set(BUILTIN_SOUNDS) | factory_tts_filenames(config_path)
+
+
+def is_foreign_sound(name: str, wanted: set[str]) -> bool:
+    """這個檔是不是「這台機器才有」的音效（不該進 ZIP）
+
+    只看音效副檔名，所以 .builtin_version 之類的非音效檔不受影響。
+    """
+    return name.lower().endswith(_SOUND_SUFFIXES) and name not in wanted
+
+
+def _report_sounds(src_sounds: str, wanted: set[str]) -> None:
+    """印出 sounds/ 的篩選結果：排除幾個、缺幾個、有沒有空的 TTS
+
+    只報告不中止 —— 缺 TTS 的後果是部分使用者聽不到語音（使用者端會嘗試
+    重生），不是資料損毀，不該擋下整個發布。
+    """
+    present = {
+        n for n in os.listdir(src_sounds)
+        if n.lower().endswith(_SOUND_SUFFIXES)
+    }
+    dropped = present - wanted
+    missing = wanted - present
+    silent = [
+        n for n in sorted(present & wanted)
+        if n.startswith("tts_")
+        and os.path.getsize(os.path.join(src_sounds, n)) < _TTS_MIN_BYTES
+    ]
+
+    print(f"  🔉  音效：出廠清單 {len(wanted)} 個，帶入 {len(present & wanted)} 個")
+    if dropped:
+        print(f"      排除 {len(dropped)} 個非出廠檔"
+              "（自訂語音／已改名的殘留／自己匯入的音效）")
+        for n in sorted(dropped)[:6]:
+            print(f"        - {n}")
+        if len(dropped) > 6:
+            print(f"        … 另有 {len(dropped) - 6} 個")
+    if missing:
+        print(f"  ⚠️  缺 {len(missing)} 個出廠音效 —— 沒裝中文語音的使用者")
+        print("      聽不到這些技能的語音。補齊：python scripts/gen_skill_tts.py")
+        for n in sorted(missing)[:6]:
+            print(f"        - {n}")
+    if silent:
+        print(f"  ⚠️  有 {len(silent)} 個 TTS 小於 {_TTS_MIN_BYTES} bytes，"
+              "可能是在沒有中文語音的機器上生成的空檔")
+        print("      這種檔發出去會讓使用者永遠靜音，請刪掉後重新生成：")
+        for n in silent[:6]:
+            print(f"        - {n} ({os.path.getsize(os.path.join(src_sounds, n))} bytes)")
+
+
 def is_user_data(rel_path: str) -> bool:
     """判斷 dist 內的相對路徑是否為使用者資料（不可打包）
 
@@ -97,12 +210,19 @@ def zip_release() -> int:
     src_sounds = "sounds"
     dest_sounds = os.path.join(src_dir, "sounds")
     if os.path.isdir(src_sounds):
-        # 開發環境已有 sounds/（含內建 + 使用者自訂）→ 直接複製
+        # 開發環境已有 sounds/ → 複製，但 tts_*.wav 只帶出廠清單內的那些
+        # （其餘是這台機器的使用痕跡，見 factory_tts_filenames）
         if os.path.exists(dest_sounds):
             shutil.rmtree(dest_sounds)
-        shutil.copytree(src_sounds, dest_sounds)
-        sounds_count = sum(len(f) for _, _, f in os.walk(src_sounds))
+        wanted_sounds = release_sound_filenames()
+
+        def _skip_foreign_sounds(_dirpath, names):
+            return {n for n in names if is_foreign_sound(n, wanted_sounds)}
+
+        shutil.copytree(src_sounds, dest_sounds, ignore=_skip_foreign_sounds)
+        sounds_count = sum(len(f) for _, _, f in os.walk(dest_sounds))
         print(f"  🔊  已複製 sounds/ → {dest_sounds}（{sounds_count} 個檔案）")
+        _report_sounds(src_sounds, wanted_sounds)
     else:
         # sounds/ 尚未生成 → 直接在 dist 裡生成內建音效
         os.makedirs(dest_sounds, exist_ok=True)

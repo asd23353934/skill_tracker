@@ -34,6 +34,12 @@ scripts/
   scan_orphan_files.py         # 比對 release_manifest.json，列出這次從 ZIP 消失、
                                #   會永久留在使用者機器上的檔案（解壓只覆寫不刪檔）；由 zip_release.py 呼叫
   gen_job_skill_icons.py       # 補齊玩家技能缺少的 placeholder 圖示（職業色塊 + 技能名首字；已存在不覆蓋）
+  gen_skill_tts.py             # 補齊出廠該帶的技能語音 WAV（每個技能／道具的
+                               #   「名稱」與「名稱準備」各一，共 312 個）。
+                               #   TTS 走 Windows SAPI，使用者的機器沒裝中文語音
+                               #   就唸不出來（SAPI 不報錯，產出 46 bytes 的空檔），
+                               #   所以 ZIP 必須預先帶著 —— 這支就是補齊用的。
+                               #   **必須在有中文語音的機器上跑**，產出太小會刪檔報錯
   gen_potions.py               # 產生 src/domain/potions_data.py + images/potion_icons/：
                                #   名稱／補量／售價一律抄自巴哈 Artale 板的藥水店價格
                                #   整理表（腳本內的 CATALOG_*，GUIDE_URL 有連結），
