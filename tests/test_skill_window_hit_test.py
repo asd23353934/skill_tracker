@@ -18,9 +18,8 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import numpy as np  # noqa: E402
 import pytest  # noqa: E402
-from PIL import Image  # noqa: E402
+from PIL import Image, ImageChops  # noqa: E402
 from PySide6.QtCore import QPoint  # noqa: E402
 from PySide6.QtGui import QImage  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
@@ -42,7 +41,12 @@ def _png(tmp_path, name, wh, alpha):
 
 
 def _render(qapp, image_path, progress):
-    """把小窗畫到全透明的畫布上 —— 沒畫到的地方就會留 alpha=0"""
+    """把小窗畫到全透明的畫布上，回傳 PIL RGBA —— 沒畫到的地方會留 alpha=0
+
+    刻意不用 numpy：它不在 requirements 裡，而且一旦進了打包用的 venv，
+    PyInstaller 的 PIL hook 就會把它收進產物（v4.20.1 因此夾帶 25.8 MB，
+    v4.20.2 才清掉）。Pillow 本來就是執行期依賴，夠用。
+    """
     w = SkillWindow(
         skill={"name": "測試技能", "cooldown": 60},
         player="",
@@ -63,12 +67,20 @@ def _render(qapp, image_path, progress):
         img = QImage(w.size(), QImage.Format.Format_ARGB32)
         img.fill(0)
         w.render(img, QPoint(0, 0))
-        arr = np.frombuffer(img.constBits(), np.uint8).reshape(
-            img.height(), img.bytesPerLine() // 4, 4
-        ).copy()
-        return arr[:, : img.width()]
+        # ARGB32 在小端序機器上的 byte 排列是 BGRA；bytesPerLine 當 stride，
+        # 不假設它等於 width*4
+        return Image.frombuffer(
+            "RGBA", (img.width(), img.height()), bytes(img.constBits()),
+            "raw", "BGRA", img.bytesPerLine(), 1,
+        )
     finally:
         w.deleteLater()
+
+
+def _hole_ratio(rgba):
+    """alpha=0 的像素佔比（0.0 ~ 1.0）"""
+    alpha = rgba.getchannel("A")
+    return alpha.histogram()[0] / (rgba.width * rgba.height)
 
 
 @pytest.mark.parametrize("src_alpha", [255, 128, 0])
@@ -76,23 +88,21 @@ def _render(qapp, image_path, progress):
 def test_no_fully_transparent_pixels(qapp, tmp_path, src_alpha, progress):
     """不論圖示自己多透明、也不論冷卻到哪，整片都不該有 alpha=0"""
     path = _png(tmp_path, f"a{src_alpha}.png", (100, 40), src_alpha)
-    alpha = _render(qapp, path, progress)[..., 3]
-    holes = (alpha == 0).mean()
+    holes = _hole_ratio(_render(qapp, path, progress))
     assert holes == 0.0, f"{holes * 100:.1f}% 的面積 alpha=0，那些地方會穿透"
 
 
 def test_missing_image_also_covered(qapp, tmp_path):
     """缺圖走灰方塊 fallback，一樣不能有洞"""
-    alpha = _render(qapp, str(tmp_path / "nope.png"), 0.0)[..., 3]
-    assert (alpha == 0).mean() == 0.0
+    assert _hole_ratio(_render(qapp, str(tmp_path / "nope.png"), 0.0)) == 0.0
 
 
 def test_timer_text_area_is_covered(qapp, tmp_path):
     """文字區是洞最大的一塊（補之前 86.4%），單獨守一條"""
     path = _png(tmp_path, "opaque.png", (64, 64), 255)
-    arr = _render(qapp, path, 0.0)
-    text_band = arr[: WS // 3, :, 3]
-    assert (text_band == 0).mean() == 0.0
+    rgba = _render(qapp, path, 0.0)
+    band = rgba.crop((0, 0, rgba.width, WS // 3))
+    assert _hole_ratio(band) == 0.0
 
 
 def test_backing_layer_is_visually_negligible(qapp, tmp_path):
@@ -100,15 +110,21 @@ def test_backing_layer_is_visually_negligible(qapp, tmp_path):
     path = _png(tmp_path, "opaque.png", (64, 64), 255)
 
     def composited(hit_alpha, bg):
+        """疊到指定背景上 —— alpha=0 的像素 RGB 是未定義的，不合成就比會得到
+        巨大但無意義的差值（實測直接比 RGB 得 170/255，合成後才是 2/255）"""
         original = SkillWindow.HIT_TEST_ALPHA
         SkillWindow.HIT_TEST_ALPHA = hit_alpha
         try:
-            px = _render(qapp, path, 0.5).astype(float)
+            rgba = _render(qapp, path, 0.5)
         finally:
             SkillWindow.HIT_TEST_ALPHA = original
-        a = px[..., 3:4] / 255.0
-        return px[..., 2::-1] * a + np.array(bg, float) * (1 - a)
+        base = Image.new("RGB", rgba.size, bg)
+        base.paste(rgba, mask=rgba.getchannel("A"))
+        return base
 
     for bg in ((0, 0, 0), (255, 255, 255), (200, 210, 225)):
-        diff = np.abs(composited(SkillWindow.HIT_TEST_ALPHA, bg) - composited(0, bg))
-        assert diff.max() <= 3.0, f"背景 {bg} 上差了 {diff.max():.2f}/255，看得出來了"
+        diff = ImageChops.difference(
+            composited(SkillWindow.HIT_TEST_ALPHA, bg), composited(0, bg)
+        )
+        worst = max(hi for _lo, hi in diff.getextrema())
+        assert worst <= 3, f"背景 {bg} 上差了 {worst}/255，看得出來了"
