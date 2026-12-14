@@ -50,6 +50,11 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
     # 最後階段中再轉紅色的秒數門檻（剩餘 ≤ 此值且已進入最後階段 → COLOR_URGENT_FINAL）
     URGENT_FINAL_SECONDS = 3
 
+    # 命中測試保底層的 alpha（見 paintEvent）。1 就足以讓 Windows 判定命中，
+    # 這裡用 2 是為了讓它乘上 window_alpha（預設 0.95）後仍不會被捨去成 0。
+    # 2/255 ≈ 0.8% 的黑，肉眼分辨不出來。
+    HIT_TEST_ALPHA = 2
+
     # 按鍵字幕與圖片之間的間距（像素）
     HOTKEY_GAP = 3
     # 按鍵字幕底圓角（小圓角＝方正而非膠囊）
@@ -439,6 +444,15 @@ class SkillWindow(DpiSizeGuardMixin, QWidget):
         """繪製全部視覺元素：文字 + 圖片 + 金色邊框 + 關閉按鈕"""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        # ===== 命中測試保底層 =====
+        # WA_TranslucentBackground 讓本視窗成為分層視窗，Windows 對分層視窗是
+        # **逐像素用 alpha 做命中測試**：alpha=0 的像素被當成「不在視窗上」，
+        # 點擊直接穿到背後的遊戲，連本行程都收不到事件（任何 mousePressEvent /
+        # event filter 都攔不到）。小窗上半的計時文字區只畫了數字，筆畫以外
+        # 整片 alpha=0；圖示本身透明的部分也一樣，閒置時全窗超過一半點不到。
+        # 鋪一層幾乎看不見的底讓整片都算命中，外觀維持透明。
+        painter.fillRect(self.rect(), QColor(0, 0, 0, self.HIT_TEST_ALPHA))
 
         ws  = self.window_size
         bw  = self.BORDER_W
